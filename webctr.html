@@ -436,47 +436,70 @@
         margin: 0;
         -webkit-appearance: none;
       }
+      /* The stepper box draws the one outer border; the input and buttons
+         sit inside it, so no borders overlap. Old iOS Safari (9) can't flex
+         a <button> and doesn't reliably centre content inside one, so the
+         buttons are empty, absolutely placed hit areas and each arrow is an
+         SVG placed over its button (touches pass through it). */
       .stepper {
-        display: flex;
+        position: relative;
+        display: block;
         height: 48px;
+        border: 1px solid #111;
       }
       .stepper input[type="number"] {
-        flex: 1 1 0%;
-        width: 0;
-        border-right: 0;
+        display: block;
+        height: 46px;
+        margin: 0;
+        padding-right: 60px;
+        border: 0;
         -moz-appearance: textfield;
       }
       .stepper-buttons {
-        flex: none;
-        display: flex;
-        flex-direction: column;
+        position: absolute;
+        top: 0;
+        right: 0;
         width: 48px;
+        height: 46px;
+        border-left: 1px solid #111;
+      }
+      .stepper-buttons button,
+      .stepper-buttons svg {
+        position: absolute;
+        left: 0;
+        width: 47px;
+        margin: 0;
+        padding: 0;
+        border: 0;
       }
       .stepper-buttons button {
-        flex: 1 1 0%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         min-height: 0;
-        padding: 0;
       }
-      .stepper-buttons button + button {
-        border-top: 0;
+      .stepper-buttons .step-up {
+        top: 0;
+        height: 23px;
+        border-bottom: 1px solid #111;
       }
-      .stepper-buttons button::after {
-        content: "";
-        width: 7px;
-        height: 7px;
-        border-right: 1px solid;
-        border-bottom: 1px solid;
+      .stepper-buttons .step-down {
+        top: 23px;
+        height: 23px;
       }
-      .step-up::after {
-        margin-top: 4px;
-        transform: rotate(225deg);
+      .stepper-buttons svg {
+        height: 22px;
+        fill: none;
+        stroke: #111;
+        stroke-width: 1;
+        pointer-events: none;
       }
-      .step-down::after {
-        margin-top: -4px;
-        transform: rotate(45deg);
+      .stepper-buttons .arrow-up {
+        top: 0;
+      }
+      .stepper-buttons .arrow-down {
+        top: 23px;
+        height: 23px;
+      }
+      .stepper-buttons button:active + svg {
+        stroke: #fff;
       }
       .type-field {
         display: grid;
@@ -858,6 +881,7 @@
         display: block;
       }
       label > input,
+      label > .stepper,
       .type-field > .dropdown {
         display: block;
         margin-top: 8px;
@@ -1080,7 +1104,9 @@
             >Size<span class="stepper"
               ><input id="control-size" type="number" value="1" min="1" max="4" step="1" required /><span class="stepper-buttons"
                 ><button type="button" class="step-up" data-step="1" aria-label="Increase size" tabindex="-1"></button
-                ><button type="button" class="step-down" data-step="-1" aria-label="Decrease size" tabindex="-1"></button></span></span
+                ><svg class="arrow-up" width="47" height="22" viewBox="0 0 47 22" aria-hidden="true"><polyline points="19.5,13 23.5,9 27.5,13" /></svg
+                ><button type="button" class="step-down" data-step="-1" aria-label="Decrease size" tabindex="-1"></button
+                ><svg class="arrow-down" width="47" height="23" viewBox="0 0 47 23" aria-hidden="true"><polyline points="19.5,9.5 23.5,13.5 27.5,9.5" /></svg></span></span
             ><span
               class="hint"
               style="margin: 0"
