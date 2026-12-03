@@ -311,6 +311,9 @@
       #touchpad.active {
         background: #e2e2e2;
       }
+      #touchpad.held {
+        background: #c8c8c8;
+      }
       .pad-hint {
         pointer-events: none;
         padding: 24px;
@@ -787,10 +790,10 @@
       <div
         id="touchpad"
         role="application"
-        aria-label="Touchpad: move to point, tap to click, two fingers to scroll"
+        aria-label="Touchpad: move to point, tap to click, long press to right click, two fingers to scroll"
         tabindex="0"
       >
-        <div class="pad-hint">Move to point<br />Tap to click · Two fingers to scroll</div>
+        <div class="pad-hint">Move to point<br />Tap to click · Long press to right click<br />Two fingers to scroll</div>
       </div>
       <div class="mouse-buttons">
         <button type="button" data-click="left">Left click</button><button type="button" data-click="right">Right click</button>
@@ -1401,7 +1404,14 @@
         var pad = $("touchpad"),
           pointers = {},
           pointerCount = 0,
-          gesture;
+          gesture,
+          LONG_PRESS_MS = 500;
+        function cancelLongPress() {
+          if (gesture && gesture.timer) {
+            clearTimeout(gesture.timer);
+            gesture.timer = null;
+          }
+        }
         function center() {
           var x = 0,
             y = 0,
@@ -1419,8 +1429,24 @@
             pad.focus();
             pointers[id] = { x: x, y: y };
             pointerCount++;
-            if (!gesture) gesture = { start: Date.now(), distance: 0, fingers: 1, cancelled: false };
+            if (!gesture) {
+              gesture = { start: Date.now(), distance: 0, fingers: 1, cancelled: false, held: false, timer: null };
+              // Long press with one still finger arms a right click, sent on release
+              // (so the menu opens when the finger lifts). Moving away disarms it.
+              gesture.timer = setTimeout(function () {
+                gesture.timer = null;
+                if (gesture.cancelled || gesture.fingers > 1 || gesture.distance >= 8) return;
+                gesture.held = true;
+                pad.classList.add("held");
+                if (navigator.vibrate) navigator.vibrate(30);
+              }, LONG_PRESS_MS);
+            }
             gesture.fingers = Math.max(gesture.fingers, pointerCount);
+            if (gesture.fingers > 1) {
+              cancelLongPress();
+              gesture.held = false;
+              pad.classList.remove("held");
+            }
             pad.classList.add("active");
           },
           function (id, x, y) {
@@ -1433,6 +1459,11 @@
             dx = after.x - before.x;
             dy = after.y - before.y;
             gesture.distance += Math.sqrt(dx * dx + dy * dy);
+            if (gesture.distance >= 8) {
+              cancelLongPress();
+              gesture.held = false;
+              pad.classList.remove("held");
+            }
             if (dx || dy) send({ type: pointerCount > 1 ? "scroll" : "move", x: dx, y: dy });
           },
           function (id, cancelled) {
@@ -1440,11 +1471,13 @@
             pointerCount--;
             if (cancelled) gesture.cancelled = true;
             if (pointerCount) return;
-            if (!gesture.cancelled && Date.now() - gesture.start < 300 && gesture.distance < 8) {
+            cancelLongPress();
+            if (!gesture.cancelled && gesture.held) send({ type: "click", button: "right" });
+            else if (!gesture.cancelled && Date.now() - gesture.start < 300 && gesture.distance < 8) {
               send({ type: "click", button: gesture.fingers > 1 ? "right" : "left" });
             }
             gesture = null;
-            pad.classList.remove("active");
+            pad.classList.remove("active", "held");
           },
         );
         pad.addEventListener(

@@ -110,8 +110,11 @@ test('optional Pob forwarding posts plain text; custom values remain local', asy
   const handler = eventHandler({ pobUrl: `http://127.0.0.1:${pob.address().port}/`, log: (event) => logged.push(event) });
   await handler({ type: 'key', key: 'Enter' });
   await handler({ type: 'knob', id: 'a', label: 'A', value: 5 });
-  assert.deepEqual(received, ['keycode=ENTER']);
-  assert.equal(logged.length, 2);
+  // Pob parses whole notches: small two-finger deltas accumulate, never send fractions.
+  for (let i = 0; i < 4; i++) await handler({ type: 'scroll', x: 0, y: 10 });
+  await handler({ type: 'scroll', x: 80, y: -80 });
+  assert.deepEqual(received, ['keycode=ENTER', 'mouse=SCROLL(0,-1)', 'mouse=SCROLL(2,2)']);
+  assert.equal(logged.length, 7);
 });
 
 test('pico-hid receives keyboard, mouse and integer scroll commands through the API', async (t) => {

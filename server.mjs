@@ -77,22 +77,24 @@ export function detectInputTarget(inputUrl) {
 export function eventHandler(options = {}) {
   const target = options.target || inputTarget(options);
   const log = options.log || console.log;
-  let wheelRemainder = 0;
+  let wheelX = 0, wheelY = 0;
   return async (event) => {
     if (target.url) {
       let command = pobCommand(event);
-      if (target.mode === 'pico-hid') {
-        // CircuitPython's US keyboard layout cannot type arbitrary Unicode.
-        if (event.type === 'text' && /[^\x20-\x7e\r\n\t]/.test(event.text)) {
-          throw new Error('pico-hid typing supports US-layout ASCII text only.');
-        }
-        if (event.type === 'scroll') {
-          // Firmware parses ints, and its USB mouse supports vertical wheel only.
-          const total = wheelRemainder - event.y / 40;
-          const steps = Math.trunc(total);
-          wheelRemainder = total - steps;
-          command = steps ? `mouse=SCROLL(0,${steps})` : null;
-        }
+      // CircuitPython's US keyboard layout cannot type arbitrary Unicode.
+      if (target.mode === 'pico-hid' && event.type === 'text' && /[^\x20-\x7e\r\n\t]/.test(event.text)) {
+        throw new Error('pico-hid typing supports US-layout ASCII text only.');
+      }
+      if (event.type === 'scroll') {
+        // Pob and the firmware both parse whole wheel notches, so small finger
+        // movements accumulate until they add up to one. pico-hid's USB mouse
+        // has a vertical wheel only.
+        wheelY -= event.y / 40;
+        if (target.mode === 'pob') wheelX += event.x / 40;
+        const stepsX = Math.trunc(wheelX), stepsY = Math.trunc(wheelY);
+        wheelX -= stepsX;
+        wheelY -= stepsY;
+        command = stepsX || stepsY ? `mouse=SCROLL(${stepsX},${stepsY})` : null;
       }
       if (command) {
         const response = await fetch(target.url, {
