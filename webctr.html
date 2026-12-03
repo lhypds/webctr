@@ -1,0 +1,1863 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>webctr</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #111;
+        --dim: #777;
+        --bg: #fff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        padding: 18px 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Helvetica,
+          Arial,
+          sans-serif;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        background: var(--bg);
+      }
+      button {
+        min-height: 48px;
+        padding: 12px 18px;
+        appearance: none;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+      }
+      button:active,
+      button.pressed {
+        color: var(--bg);
+        background: var(--ink);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 4px;
+      }
+      input:focus,
+      textarea:focus {
+        outline: none;
+        box-shadow: none;
+      }
+      @media (hover: hover) {
+        button:hover {
+          background: #f4f4f4;
+        }
+        button:active {
+          background: var(--ink);
+        }
+      }
+      main {
+        max-width: 630px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .mono,
+      output,
+      .status {
+        font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .status {
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .status.error {
+        color: var(--ink);
+        text-decoration: underline;
+      }
+      .launchers {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 12px;
+      }
+      .launch {
+        min-width: 0;
+        height: 148px;
+        padding: 16px 4px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 18px;
+        font-size: 14px;
+      }
+      svg {
+        width: 32px;
+        height: 32px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: square;
+        stroke-linejoin: miter;
+      }
+      .section-label {
+        margin: 32px 0 12px;
+        color: var(--dim);
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      #controls {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .control {
+        min-width: 0;
+        border: 1px solid var(--ink);
+      }
+      .control-top {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 0 0 14px;
+        border-bottom: 1px solid var(--ink);
+      }
+      .control-top::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 44px;
+        width: 1px;
+        background: #111;
+        pointer-events: none;
+      }
+      .control-name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: 13px;
+      }
+      .remove {
+        align-self: stretch;
+        flex: none;
+        width: 44px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0;
+        border-width: 0;
+        font-size: 22px;
+      }
+      .control-body {
+        min-height: 144px;
+        padding: 20px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 18px;
+      }
+      .custom-button {
+        width: 100%;
+        min-height: 96px;
+        overflow-wrap: anywhere;
+      }
+      input[type="range"] {
+        width: 100%;
+        height: 28px;
+        margin: 0;
+        padding: 0;
+        appearance: none;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 6px;
+        border: 1px solid var(--ink);
+        background: var(--bg);
+      }
+      input[type="range"]::-moz-range-track {
+        height: 4px;
+        border: 1px solid var(--ink);
+        background: var(--bg);
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        width: 22px;
+        height: 28px;
+        margin-top: -12px;
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        appearance: none;
+        background: var(--ink);
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 20px;
+        height: 26px;
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        background: var(--ink);
+      }
+      output {
+        font-size: 14px;
+      }
+      .knob {
+        position: relative;
+        width: 80px;
+        height: 80px;
+        min-height: 80px;
+        padding: 0;
+        border: 1px solid var(--ink);
+        border-radius: 50%;
+        touch-action: none;
+      }
+      .knob::after {
+        content: "";
+        position: absolute;
+        left: 38px;
+        top: 8px;
+        width: 2px;
+        height: 24px;
+        background: currentColor;
+        transform-origin: 1px 31px;
+        transform: rotate(var(--angle, -135deg));
+      }
+      .hint {
+        margin: 18px 0 0;
+        font-size: 12px;
+        color: var(--dim);
+        line-height: 1.6;
+      }
+      .mode {
+        position: fixed;
+        inset: 0;
+        padding: 16px;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .mode-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .back {
+        min-width: 88px;
+        color: var(--ink);
+      }
+      #keyboard-input {
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        resize: none;
+        padding: 24px;
+        font-size: 22px;
+        line-height: 1.6;
+        outline-offset: -4px;
+        appearance: none;
+      }
+      #touchpad {
+        flex: 1;
+        min-height: 120px;
+        border: 1px solid var(--ink);
+        background: #f9f9f9;
+        display: grid;
+        place-items: center;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #touchpad.active {
+        background: #e2e2e2;
+      }
+      .pad-hint {
+        pointer-events: none;
+        padding: 24px;
+        font-size: 13px;
+        line-height: 2;
+        text-align: center;
+        color: var(--dim);
+      }
+      .mouse-buttons {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      dialog {
+        width: calc(100% - 32px);
+        max-width: 420px;
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
+        padding: 24px;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--ink);
+      }
+      dialog::backdrop {
+        background: #ffffffcc;
+      }
+      h2 {
+        margin: 0 0 24px;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      form {
+        display: grid;
+        gap: 18px;
+      }
+      label {
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      input:not([type="range"]),
+      select {
+        width: 100%;
+        height: 48px;
+        min-width: 0;
+        padding: 0 12px;
+        font-size: 16px;
+        appearance: none;
+      }
+      .type-field {
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .dropdown {
+        position: relative;
+      }
+      .dropdown-trigger {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        font-size: 16px;
+      }
+      .dropdown-trigger::after {
+        content: "";
+        width: 8px;
+        height: 8px;
+        margin: -4px 4px 0 12px;
+        border-right: 1px solid;
+        border-bottom: 1px solid;
+        transform: rotate(45deg);
+      }
+      .dropdown-trigger[aria-expanded="true"]::after {
+        margin-top: 4px;
+        transform: rotate(225deg);
+      }
+      .dropdown-options {
+        position: absolute;
+        z-index: 1;
+        top: calc(100% - 1px);
+        left: 0;
+        right: 0;
+        border: 1px solid var(--ink);
+        background: var(--bg);
+      }
+      .dropdown-option {
+        width: 100%;
+        border: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        font-size: 16px;
+        text-align: left;
+      }
+      .dropdown-option + .dropdown-option {
+        border-top: 1px solid #e6e6e6;
+      }
+      .dropdown-option[aria-selected="true"]::after {
+        content: "✓";
+      }
+      .dropdown-option.active {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .numbers {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 6px;
+      }
+      .primary {
+        color: var(--bg);
+        background: var(--ink);
+      }
+      @media (hover: hover) {
+        .primary:hover {
+          color: var(--ink);
+        }
+      }
+      #form-error {
+        margin: 0;
+        font-size: 13px;
+      }
+      @media (max-width: 380px) {
+        .launch {
+          height: 124px;
+        }
+        .launchers {
+          gap: 8px;
+        }
+        #controls {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* Baseline layout also works on iOS 9: no CSS variables, Grid, flex gap,
+         inset shorthand, native dialog, or dynamic viewport units required. */
+      body {
+        color: #111;
+        background: #fff;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        color: #111;
+        background: #fff;
+        border-color: #111;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      button:active,
+      button.pressed,
+      .primary {
+        color: #fff;
+        background: #111;
+      }
+      header {
+        gap: 0;
+      }
+      header .status {
+        margin-left: 16px;
+      }
+      .launchers {
+        display: flex;
+        gap: 0;
+      }
+      .launch {
+        flex: 1 1 0%;
+        width: 0;
+        gap: 0;
+      }
+      .launch + .launch {
+        margin-left: 12px;
+      }
+      .launch svg {
+        flex: none;
+        margin-bottom: 18px;
+      }
+      #controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        margin: -6px;
+      }
+      .control {
+        width: calc(50% - 12px);
+        margin: 6px;
+        border-color: #111;
+      }
+      .control-top {
+        gap: 0;
+        border-color: #111;
+      }
+      .control-name {
+        margin-right: 8px;
+      }
+      .control-body {
+        gap: 0;
+      }
+      .control-body output {
+        margin-top: 18px;
+      }
+      .knob {
+        border-color: #111;
+      }
+      .knob::after {
+        display: none;
+      }
+      .knob-needle {
+        position: absolute;
+        left: 38px;
+        top: 8px;
+        width: 2px;
+        height: 24px;
+        background: currentColor;
+        transform-origin: 1px 31px;
+        pointer-events: none;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        border-color: #111;
+        background: #fff;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        border-color: #111;
+        background: #111;
+        -webkit-appearance: none;
+      }
+      input[type="range"]::-moz-range-track {
+        border-color: #111;
+        background: #fff;
+      }
+      input[type="range"]::-moz-range-thumb {
+        border-color: #111;
+        background: #111;
+      }
+      .mode {
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        gap: 0;
+        background: #fff;
+      }
+      .mode-top {
+        flex: none;
+        gap: 0;
+        margin-bottom: 12px;
+      }
+      .mode-top > span {
+        margin-left: 12px;
+      }
+      #keyboard {
+        bottom: auto;
+        height: auto;
+      }
+      .keyboard-field {
+        position: relative;
+        width: 160px;
+        height: 160px;
+        margin: 0 auto;
+        flex: none;
+        border: 1px solid #111;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+      }
+      #keyboard-input {
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        left: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        opacity: 0;
+        font-size: 16px;
+        outline: none;
+        cursor: text;
+      }
+      #typed-preview {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 10px;
+        max-height: 24px;
+        overflow: auto;
+        margin: 0;
+        color: #777;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: center;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        pointer-events: none;
+      }
+      #key-preview {
+        display: block;
+        max-width: 100%;
+        padding: 8px;
+        color: #111;
+        font-size: 56px;
+        line-height: 1.2;
+        text-align: center;
+        word-wrap: break-word;
+        pointer-events: none;
+      }
+      #touchpad {
+        flex: 1 1 0%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-color: #111;
+      }
+      .mouse-buttons {
+        flex: none;
+        display: flex;
+        gap: 0;
+        margin-top: 12px;
+      }
+      .mouse-buttons button {
+        flex: 1 1 0%;
+        width: 0;
+      }
+      .mouse-buttons button + button {
+        margin-left: 12px;
+      }
+      .dialog-overlay {
+        position: fixed;
+        z-index: 10;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        padding: 16px;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+        background: rgba(255, 255, 255, 0.92);
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+      }
+      #add-dialog {
+        width: 100%;
+        max-width: 420px;
+        margin: auto;
+        padding: 24px;
+        border: 1px solid #111;
+        color: #111;
+        background: #fff;
+        flex: none;
+      }
+      #add-form {
+        display: block;
+      }
+      #add-form > * + * {
+        margin-top: 18px;
+      }
+      label,
+      .type-field {
+        display: block;
+      }
+      label > input,
+      .type-field > .dropdown {
+        display: block;
+        margin-top: 8px;
+      }
+      label > .hint {
+        display: block;
+      }
+      .dropdown-options {
+        background: #fff;
+        border-color: #111;
+      }
+      .dropdown-option.active {
+        background: #111;
+        color: #fff;
+      }
+      .numbers {
+        display: flex;
+        gap: 0;
+      }
+      .numbers > label {
+        flex: 1 1 0%;
+        min-width: 0;
+      }
+      .numbers > label + label {
+        margin-left: 12px;
+      }
+      .actions {
+        display: flex;
+        gap: 0;
+      }
+      .actions button {
+        flex: 1 1 0%;
+        width: 0;
+      }
+      .actions button + button {
+        margin-left: 12px;
+      }
+      @media (hover: hover) {
+        .primary:hover {
+          color: #111;
+          background: #f4f4f4;
+        }
+      }
+      @media (max-width: 380px) {
+        .launch + .launch {
+          margin-left: 8px;
+        }
+        .control {
+          width: calc(100% - 12px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="home">
+      <header>
+        <h1>webctr</h1>
+        <span id="status" class="status" role="status" aria-live="polite">connecting</span>
+      </header>
+      <nav class="launchers" aria-label="Controller modes">
+        <button class="launch" id="open-keyboard" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M3 8h26v18H3zM7 13h2m4 0h2m4 0h2m4 0h0M7 17h2m4 0h2m4 0h2m4 0h0M10 22h12" /></svg
+          ><span>Keyboard</span>
+        </button>
+        <button class="launch" id="open-touchpad" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 4h24v24H4zM4 22h24m-12 0v6M13 14l3-3 3 3m-3-3v7" /></svg
+          ><span>Touchpad</span>
+        </button>
+        <button class="launch" id="open-add" type="button" aria-label="Add control">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v22M5 16h22" /></svg><span>Add control</span>
+        </button>
+      </nav>
+      <section id="custom" hidden aria-label="Custom controls">
+        <h2 class="section-label">Controls</h2>
+        <div id="controls"></div>
+      </section>
+    </main>
+
+    <section id="keyboard" class="mode" hidden aria-label="Keyboard mode">
+      <div class="mode-top"><button class="back" type="button">← Back</button><span>Keyboard · live input</span></div>
+      <div class="keyboard-field">
+        <p id="typed-preview" aria-hidden="true"></p>
+        <input
+          id="keyboard-input"
+          type="text"
+          aria-label="Remote keyboard input"
+          placeholder="Type here…"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <span id="key-preview" aria-hidden="true"></span>
+      </div>
+    </section>
+
+    <section id="touch" class="mode" hidden aria-label="Touchpad mode">
+      <div class="mode-top"><button class="back" type="button">← Back</button><span>Touchpad</span></div>
+      <div
+        id="touchpad"
+        role="application"
+        aria-label="Touchpad: move to point, tap to click, two fingers to scroll"
+        tabindex="0"
+      >
+        <div class="pad-hint">Move to point<br />Tap to click · Two fingers to scroll</div>
+      </div>
+      <div class="mouse-buttons">
+        <button type="button" data-click="left">Left click</button><button type="button" data-click="right">Right click</button>
+      </div>
+    </section>
+
+    <div id="add-overlay" class="dialog-overlay" hidden>
+      <section id="add-dialog" role="dialog" aria-modal="true" aria-labelledby="add-title">
+        <h2 id="add-title">Add control</h2>
+        <form id="add-form">
+          <div class="type-field">
+            <span id="type-label">Type</span>
+            <div class="dropdown" id="type-dropdown">
+              <input id="control-type" type="hidden" value="button" />
+              <button
+                id="type-trigger"
+                class="dropdown-trigger"
+                type="button"
+                role="combobox"
+                aria-labelledby="type-label type-value"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="type-options"
+              >
+                <span id="type-value">Button</span>
+              </button>
+              <div id="type-options" class="dropdown-options" role="listbox" aria-labelledby="type-label" hidden>
+                <button
+                  id="type-button"
+                  class="dropdown-option"
+                  type="button"
+                  role="option"
+                  aria-selected="true"
+                  data-value="button"
+                  tabindex="-1"
+                >
+                  Button
+                </button>
+                <button
+                  id="type-slider"
+                  class="dropdown-option"
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  data-value="slider"
+                  tabindex="-1"
+                >
+                  Slider
+                </button>
+                <button
+                  id="type-knob"
+                  class="dropdown-option"
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  data-value="knob"
+                  tabindex="-1"
+                >
+                  Knob
+                </button>
+              </div>
+            </div>
+          </div>
+          <label>Name<input id="control-label" maxlength="60" placeholder="e.g. Volume" required /></label>
+          <label id="key-field"
+            >Key or shortcut (optional)<input id="control-key" maxlength="80" placeholder="e.g. Space, CTRL+c, Enter" /><span
+              class="hint"
+              style="margin: 0"
+              >Sent on each tap. Leave empty for a custom event.</span
+            ></label
+          >
+          <div id="range-fields" class="numbers" hidden>
+            <label
+              >Min<input id="control-min" type="number" value="0" min="-1000000" max="1000000" step="any" required disabled
+            /></label>
+            <label
+              >Max<input id="control-max" type="number" value="100" min="-1000000" max="1000000" step="any" required disabled
+            /></label>
+            <label
+              >Step<input id="control-step" type="number" value="1" min="0.000001" max="1000000" step="any" required disabled
+            /></label>
+          </div>
+          <p id="form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button id="cancel-add" type="button">Cancel</button><button class="primary" type="submit">Add</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        // ES5 throughout: this controller also runs in iOS 9 Safari, without polyfills.
+        var API = "/api/events";
+        var STORAGE = "webctr.controls.v1";
+        function $(id) {
+          return document.getElementById(id);
+        }
+        function each(list, callback) {
+          for (var i = 0; i < list.length; i++) callback(list[i], i);
+        }
+        function has(list, value) {
+          return list.indexOf(value) !== -1;
+        }
+        function finite(value) {
+          return typeof value === "number" && isFinite(value);
+        }
+        function toggleClass(element, name, enabled) {
+          if (enabled) element.classList.add(name);
+          else element.classList.remove(name);
+        }
+        function prevent(event) {
+          event.preventDefault();
+        }
+        var status = $("status");
+        var queue = [],
+          sending = false,
+          failed = false;
+        function setStatus(text, error) {
+          status.textContent = text;
+          toggleClass(status, "error", !!error);
+          status.title = error ? "Input was not delivered. Check the backend; inputs are not retried." : "";
+        }
+
+        // One callback, including on timeout/abort and synchronous browser errors.
+        function request(method, url, body, timeout, callback) {
+          var xhr,
+            timer,
+            done = false;
+          function finish(ok) {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            var text = "";
+            try {
+              text = xhr.responseText;
+            } catch (error) {
+              /* Network failure. */
+            }
+            callback(ok, text);
+          }
+          try {
+            xhr = new XMLHttpRequest();
+            xhr.open(method, url, true);
+            xhr.timeout = timeout;
+            xhr.onload = function () {
+              finish(xhr.status >= 200 && xhr.status < 300);
+            };
+            xhr.onerror =
+              xhr.onabort =
+              xhr.ontimeout =
+                function () {
+                  finish(false);
+                };
+            if (body !== null) xhr.setRequestHeader("Content-Type", "application/json");
+            // A watchdog also covers older WebKit implementations with unreliable timeouts.
+            timer = setTimeout(function () {
+              finish(false);
+              try {
+                xhr.abort();
+              } catch (error) {
+                /* Already complete. */
+              }
+            }, timeout);
+            xhr.send(body === null ? null : JSON.stringify(body));
+          } catch (error) {
+            finish(false);
+          }
+        }
+        // Preserve key/click ordering; only coalesce adjacent queued motion/value events.
+        function send(event) {
+          var last = queue[queue.length - 1];
+          if (last && last.type === event.type && has(["move", "scroll"], event.type)) {
+            last.x += event.x;
+            last.y += event.y;
+          } else if (last && last.type === event.type && last.id === event.id && has(["slider", "knob"], event.type)) {
+            last.value = event.value;
+          } else {
+            if (queue.length >= 128) {
+              setStatus("input dropped · queue full", true);
+              return;
+            }
+            queue.push(event);
+          }
+          flush();
+        }
+        function flush() {
+          if (sending || !queue.length) return;
+          sending = true;
+          request("POST", API, queue.shift(), 6000, function (ok) {
+            sending = false;
+            failed = !ok;
+            if (ok) setStatus("connected");
+            else {
+              queue = []; // Never replay stale clicks or keystrokes after reconnecting.
+              setStatus("not delivered · try again", true);
+            }
+            flush();
+          });
+        }
+        function checkConnection() {
+          request("GET", "/api/status", null, 3000, function (ok, text) {
+            var data;
+            try {
+              data = ok ? JSON.parse(text) : null;
+            } catch (error) {
+              data = null;
+            }
+            if (!data) {
+              if (!sending && !failed) setStatus("backend offline", true);
+            } else if (!failed)
+              setStatus(
+                data.mode === "pico-hid"
+                  ? "connected · pico-hid"
+                  : data.mode === "pob"
+                    ? "connected · pob"
+                    : "connected · events",
+              );
+          });
+        }
+        checkConnection();
+        window.addEventListener("online", checkConnection);
+
+        // Old Safari uses keyCode and legacy names for several navigation keys.
+        function keyName(event) {
+          var aliases = {
+            Left: "ArrowLeft",
+            Right: "ArrowRight",
+            Up: "ArrowUp",
+            Down: "ArrowDown",
+            Esc: "Escape",
+            Spacebar: " ",
+            Del: "Delete",
+          };
+          var codes = {
+            8: "Backspace",
+            9: "Tab",
+            13: "Enter",
+            16: "Shift",
+            17: "Control",
+            18: "Alt",
+            27: "Escape",
+            32: " ",
+            33: "PageUp",
+            34: "PageDown",
+            35: "End",
+            36: "Home",
+            37: "ArrowLeft",
+            38: "ArrowUp",
+            39: "ArrowRight",
+            40: "ArrowDown",
+            46: "Delete",
+            91: "Meta",
+            93: "Meta",
+          };
+          var key = event.key,
+            code = event.which || event.keyCode;
+          if (key && key !== "Unidentified") return aliases[key] || key;
+          if (codes[code]) return codes[code];
+          if (code >= 112 && code <= 123) return "F" + (code - 111);
+          if (code >= 65 && code <= 90) return String.fromCharCode(code).toLowerCase();
+          return "";
+        }
+        var opener;
+        function openMode(id, trigger) {
+          opener = trigger;
+          $("home").hidden = true;
+          $(id).hidden = false;
+          (id === "keyboard" ? $("keyboard-input") : $("touchpad")).focus();
+        }
+        $("open-keyboard").onclick = function () {
+          openMode("keyboard", $("open-keyboard"));
+        };
+        $("open-touchpad").onclick = function () {
+          openMode("touch", $("open-touchpad"));
+        };
+        each(document.querySelectorAll(".back"), function (button) {
+          button.onclick = function () {
+            $("keyboard").hidden = $("touch").hidden = true;
+            $("home").hidden = false;
+            if (opener) opener.focus();
+          };
+        });
+
+        // Count Unicode characters without splitting surrogate pairs (emoji deletion).
+        function characters(text) {
+          var result = [],
+            i = 0,
+            code,
+            next;
+          while (i < text.length) {
+            code = text.charCodeAt(i);
+            next = text.charCodeAt(i + 1);
+            if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+              result.push(text.slice(i, i + 2));
+              i += 2;
+            } else {
+              result.push(text.charAt(i));
+              i++;
+            }
+          }
+          return result;
+        }
+        function sendText(text) {
+          // input is the newline fallback when beforeinput/virtual keydown is absent.
+          var lines = text.replace(/\r\n?/g, "\n").split("\n");
+          each(lines, function (line, index) {
+            var offset = 0,
+              end;
+            if (index) sendKeyboard({ type: "key", key: "Enter" });
+            while (offset < line.length) {
+              end = Math.min(offset + 4096, line.length);
+              if (end < line.length && /[\uD800-\uDBFF]/.test(line.charAt(end - 1))) end--;
+              sendKeyboard({ type: "text", text: line.slice(offset, end) });
+              offset = end;
+            }
+          });
+        }
+        // input, not keydown, carries mobile text, paste and committed IME text.
+        var input = $("keyboard-input");
+        var previous = "",
+          composing = false;
+        var keyPreview = $("key-preview");
+        var typedPreview = $("typed-preview"),
+          typedText = "";
+        function sendKeyboard(event) {
+          if (event.type === "text") typedText += event.text;
+          else if (event.key === "Backspace") typedText += "⌫";
+          else if (event.key === "Enter") typedText += "⏎";
+          else if (event.key === "Tab") typedText += "⇥";
+          // A bounded local typing preview, not a copy of the remote document.
+          typedText = characters(typedText).slice(-512).join("");
+          typedPreview.textContent = characters(typedText).slice(-7).join("");
+          typedPreview.scrollTop = typedPreview.scrollHeight;
+          send(event);
+        }
+        var keyLabels = {
+          Enter: "⏎",
+          Backspace: "⌫",
+          Delete: "⌦",
+          Tab: "⇥",
+          Escape: "⎋",
+          Home: "↖",
+          End: "↘",
+          PageUp: "⇞",
+          PageDown: "⇟",
+          ArrowUp: "↑",
+          ArrowDown: "↓",
+          ArrowLeft: "←",
+          ArrowRight: "→",
+          " ": "␣",
+        };
+        function showKey(key, event) {
+          var symbols = "";
+          if (event) {
+            if (event.ctrlKey) symbols += "^";
+            if (event.altKey) symbols += "⌥";
+            if (event.shiftKey) symbols += "⇧";
+            if (event.metaKey) symbols += "⌘";
+          }
+          // Keep display symbols outside the editable value: they must never be
+          // included in text diffs, clipboard input, or IME composition.
+          input.value = previous = "";
+          keyPreview.textContent = symbols + (keyLabels[key] || key.toUpperCase());
+          keyPreview.hidden = false;
+        }
+        function textChanged() {
+          var before = characters(previous),
+            after = characters(input.value),
+            common = 0,
+            suffix = 0,
+            i;
+          while (common < before.length && common < after.length && before[common] === after[common]) common++;
+          while (
+            suffix < before.length - common &&
+            suffix < after.length - common &&
+            before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+          )
+            suffix++;
+          for (i = common; i < before.length - suffix; i++) sendKeyboard({ type: "key", key: "Backspace" });
+          sendText(after.slice(common, after.length - suffix).join(""));
+          if (!after.length && before.length) {
+            showKey("Backspace");
+            return;
+          }
+          if (after.length && after[after.length - 1] === "\n") {
+            showKey("Enter");
+            return;
+          }
+          if (after.length && after[after.length - 1] === " ") {
+            showKey(" ");
+            return;
+          }
+          // Like Pob, this is a last-keystroke display, not a local document.
+          // Keep one Unicode character as the baseline for the next field edit.
+          input.value = previous = after.length ? after[after.length - 1] : "";
+          keyPreview.textContent = input.value;
+          keyPreview.hidden = false;
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+        input.addEventListener("compositionstart", function () {
+          composing = true;
+        });
+        input.addEventListener("compositionend", function () {
+          composing = false;
+          textChanged();
+        });
+        input.addEventListener("input", function (event) {
+          if (!composing && !event.isComposing) textChanged();
+          else {
+            typedPreview.textContent = characters(typedText + input.value.slice(previous.length))
+              .slice(-7)
+              .join("");
+            var pending = characters(input.value);
+            keyPreview.textContent = pending.length ? pending[pending.length - 1] : "";
+          }
+        });
+        input.addEventListener("beforeinput", function (event) {
+          if (composing || event.isComposing || event.cancelable === false) return;
+          if (has(["insertLineBreak", "insertParagraph"], event.inputType)) {
+            event.preventDefault();
+            sendKeyboard({ type: "key", key: "Enter" });
+            showKey("Enter");
+          } else if (event.inputType === "deleteContentBackward" && !input.value) {
+            event.preventDefault();
+            sendKeyboard({ type: "key", key: "Backspace" });
+            showKey("Backspace");
+          }
+        });
+        var specialKeys = [
+          "Enter",
+          "Tab",
+          "Escape",
+          "Backspace",
+          "Delete",
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight",
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+        ];
+        input.addEventListener("keydown", function (event) {
+          var key = keyName(event),
+            modifiers = [],
+            shortcut = event.ctrlKey || event.metaKey || event.altKey;
+          if (composing || event.isComposing || event.keyCode === 229 || key === "Process" || !key) return;
+          if (!has(specialKeys, key) && !/^F\d{1,2}$/.test(key) && !shortcut) return;
+          if (has(["Control", "Meta", "Alt", "Shift"], key)) return;
+          // Browser clipboard operations produce input events instead.
+          if ((event.ctrlKey || event.metaKey) && !event.altKey && has(["v", "x"], key.toLowerCase())) return;
+          event.preventDefault();
+          if (event.ctrlKey) modifiers.push("CTRL");
+          if (event.metaKey) modifiers.push("META");
+          if (event.altKey) modifiers.push("ALT");
+          if (event.shiftKey) modifiers.push("SHIFT");
+          modifiers.push(key === " " ? "Space" : key);
+          sendKeyboard({ type: "key", key: modifiers.join("+") });
+          showKey(key, event);
+        });
+        input.addEventListener("click", function () {
+          input.setSelectionRange(input.value.length, input.value.length);
+        });
+
+        // iOS 9 interprets an options object as capture=true; detect support first.
+        var activeOptions = false;
+        try {
+          var options = Object.defineProperty({}, "passive", {
+            get: function () {
+              activeOptions = { passive: false };
+              return false;
+            },
+          });
+          window.addEventListener("webctr-options", prevent, options);
+          window.removeEventListener("webctr-options", prevent, options);
+        } catch (error) {
+          activeOptions = false;
+        }
+        var pointerEvents = !!window.PointerEvent,
+          ignoreMouseUntil = 0;
+        // Shared pointer adapter for the pad AND knobs; no synthesized mouse duplicates.
+        function bindContacts(element, start, move, end) {
+          var contacts = {},
+            count = 0,
+            mouseActive = false;
+          function begin(id, x, y) {
+            if (contacts[id]) return;
+            contacts[id] = true;
+            count++;
+            start(id, x, y);
+          }
+          function finish(id, cancelled) {
+            if (!contacts[id]) return;
+            delete contacts[id];
+            count--;
+            end(id, cancelled);
+          }
+          function pointerMove(event) {
+            if (!contacts["p" + event.pointerId]) return;
+            event.preventDefault();
+            move("p" + event.pointerId, event.clientX, event.clientY);
+          }
+          function stopPointerListeners() {
+            document.removeEventListener("pointermove", pointerMove, activeOptions);
+            document.removeEventListener("pointerup", pointerEnd, false);
+            document.removeEventListener("pointercancel", pointerEnd, false);
+            window.removeEventListener("blur", cancelAll, false);
+          }
+          function pointerEnd(event) {
+            finish("p" + event.pointerId, event.type !== "pointerup");
+            if (!count) stopPointerListeners();
+          }
+          function mouseMove(event) {
+            if (mouseActive) {
+              event.preventDefault();
+              move("mouse", event.clientX, event.clientY);
+            }
+          }
+          function mouseEnd() {
+            mouseActive = false;
+            finish("mouse", false);
+            document.removeEventListener("mousemove", mouseMove, false);
+            document.removeEventListener("mouseup", mouseEnd, false);
+            window.removeEventListener("blur", cancelAll, false);
+          }
+          function cancelAll() {
+            var id;
+            for (id in contacts) if (Object.prototype.hasOwnProperty.call(contacts, id)) finish(id, true);
+            stopPointerListeners();
+            mouseEnd();
+          }
+          if (pointerEvents) {
+            element.addEventListener(
+              "pointerdown",
+              function (event) {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                if (!count) {
+                  document.addEventListener("pointermove", pointerMove, activeOptions);
+                  document.addEventListener("pointerup", pointerEnd, false);
+                  document.addEventListener("pointercancel", pointerEnd, false);
+                  window.addEventListener("blur", cancelAll, false);
+                }
+                begin("p" + event.pointerId, event.clientX, event.clientY);
+                if (element.setPointerCapture) {
+                  try {
+                    element.setPointerCapture(event.pointerId);
+                  } catch (error) {
+                    /* Document handlers still work. */
+                  }
+                }
+              },
+              activeOptions,
+            );
+            element.addEventListener("lostpointercapture", pointerEnd, false);
+          } else {
+            element.addEventListener(
+              "touchstart",
+              function (event) {
+                event.preventDefault();
+                ignoreMouseUntil = Date.now() + 1000;
+                window.addEventListener("blur", cancelAll, false);
+                each(event.changedTouches, function (touch) {
+                  begin("t" + touch.identifier, touch.clientX, touch.clientY);
+                });
+              },
+              activeOptions,
+            );
+            element.addEventListener(
+              "touchmove",
+              function (event) {
+                event.preventDefault();
+                ignoreMouseUntil = Date.now() + 1000;
+                each(event.changedTouches, function (touch) {
+                  if (contacts["t" + touch.identifier]) move("t" + touch.identifier, touch.clientX, touch.clientY);
+                });
+              },
+              activeOptions,
+            );
+            function touchEnd(event) {
+              event.preventDefault();
+              ignoreMouseUntil = Date.now() + 1000;
+              each(event.changedTouches, function (touch) {
+                finish("t" + touch.identifier, event.type !== "touchend");
+              });
+              if (!count) window.removeEventListener("blur", cancelAll, false);
+            }
+            element.addEventListener("touchend", touchEnd, activeOptions);
+            element.addEventListener("touchcancel", touchEnd, activeOptions);
+            element.addEventListener(
+              "mousedown",
+              function (event) {
+                if (event.button !== 0 || count || Date.now() < ignoreMouseUntil) return;
+                event.preventDefault();
+                mouseActive = true;
+                begin("mouse", event.clientX, event.clientY);
+                document.addEventListener("mousemove", mouseMove, false);
+                document.addEventListener("mouseup", mouseEnd, false);
+                window.addEventListener("blur", cancelAll, false);
+              },
+              false,
+            );
+          }
+          element.addEventListener("contextmenu", prevent, false);
+        }
+        var pad = $("touchpad"),
+          pointers = {},
+          pointerCount = 0,
+          gesture;
+        function center() {
+          var x = 0,
+            y = 0,
+            id;
+          for (id in pointers)
+            if (Object.prototype.hasOwnProperty.call(pointers, id)) {
+              x += pointers[id].x;
+              y += pointers[id].y;
+            }
+          return { x: x / pointerCount, y: y / pointerCount };
+        }
+        bindContacts(
+          pad,
+          function (id, x, y) {
+            pad.focus();
+            pointers[id] = { x: x, y: y };
+            pointerCount++;
+            if (!gesture) gesture = { start: Date.now(), distance: 0, fingers: 1, cancelled: false };
+            gesture.fingers = Math.max(gesture.fingers, pointerCount);
+            pad.classList.add("active");
+          },
+          function (id, x, y) {
+            var before = center(),
+              after,
+              dx,
+              dy;
+            pointers[id] = { x: x, y: y };
+            after = center();
+            dx = after.x - before.x;
+            dy = after.y - before.y;
+            gesture.distance += Math.sqrt(dx * dx + dy * dy);
+            if (dx || dy) send({ type: pointerCount > 1 ? "scroll" : "move", x: dx, y: dy });
+          },
+          function (id, cancelled) {
+            delete pointers[id];
+            pointerCount--;
+            if (cancelled) gesture.cancelled = true;
+            if (pointerCount) return;
+            if (!gesture.cancelled && Date.now() - gesture.start < 300 && gesture.distance < 8) {
+              send({ type: "click", button: gesture.fingers > 1 ? "right" : "left" });
+            }
+            gesture = null;
+            pad.classList.remove("active");
+          },
+        );
+        pad.addEventListener(
+          "wheel",
+          function (event) {
+            event.preventDefault();
+            var scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? pad.clientHeight : 1;
+            send({ type: "scroll", x: event.deltaX * scale, y: event.deltaY * scale });
+          },
+          activeOptions,
+        );
+        pad.addEventListener("keydown", function (event) {
+          var key = keyName(event),
+            moves = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
+          if (moves[key]) {
+            event.preventDefault();
+            send({ type: "move", x: moves[key][0], y: moves[key][1] });
+          }
+          if (key === "Enter" || key === " ") {
+            event.preventDefault();
+            send({ type: "click", button: "left" });
+          }
+        });
+        each(document.querySelectorAll("[data-click]"), function (button) {
+          button.onclick = function () {
+            send({ type: "click", button: button.getAttribute("data-click") });
+          };
+        });
+
+        var controls = [];
+        function validControl(c) {
+          return (
+            c &&
+            typeof c.id === "string" &&
+            c.id.length <= 120 &&
+            typeof c.label === "string" &&
+            c.label.length > 0 &&
+            c.label.length <= 60 &&
+            has(["button", "slider", "knob"], c.type) &&
+            (c.type === "button"
+              ? !c.key || (typeof c.key === "string" && c.key.length <= 80)
+              : finite(c.min) &&
+                finite(c.max) &&
+                finite(c.step) &&
+                finite(c.value) &&
+                c.min < c.max &&
+                c.step > 0 &&
+                c.step <= c.max - c.min &&
+                c.min >= -1e6 &&
+                c.max <= 1e6 &&
+                c.value >= c.min &&
+                c.value <= c.max)
+          );
+        }
+        try {
+          var stored = JSON.parse(localStorage.getItem(STORAGE) || "[]");
+          if (Array.isArray(stored)) controls = stored.filter(validControl).slice(0, 64);
+        } catch (error) {
+          /* Storage is optional, including in private browsing. */
+        }
+        function save() {
+          try {
+            localStorage.setItem(STORAGE, JSON.stringify(controls));
+          } catch (error) {
+            setStatus("controls not saved", true);
+          }
+        }
+        function emitControl(control) {
+          var event = { type: control.type, id: control.id, label: control.label };
+          if (control.type === "button") {
+            if (control.key) event.key = control.key;
+          } else event.value = control.value;
+          send(event);
+        }
+        function snap(control, value) {
+          var stepped = control.min + Math.round((value - control.min) / control.step) * control.step;
+          return Number(Math.max(control.min, Math.min(control.max, stepped)).toFixed(6));
+        }
+        function render() {
+          var container = $("controls");
+          while (container.firstChild) container.removeChild(container.firstChild);
+          $("custom").hidden = !controls.length;
+          each(controls, function (control) {
+            var card = document.createElement("article");
+            card.className = "control";
+            var top = document.createElement("div");
+            top.className = "control-top";
+            var name = document.createElement("span");
+            name.className = "control-name";
+            name.textContent = control.label;
+            var remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "remove";
+            remove.textContent = "×";
+            remove.setAttribute("aria-label", "Remove " + control.label);
+            remove.onclick = function () {
+              controls = controls.filter(function (item) {
+                return item.id !== control.id;
+              });
+              save();
+              render();
+              $("open-add").focus();
+            };
+            top.appendChild(name);
+            top.appendChild(remove);
+            var body = document.createElement("div");
+            body.className = "control-body";
+            if (control.type === "button") {
+              var button = document.createElement("button");
+              button.type = "button";
+              button.className = "custom-button";
+              button.textContent = control.label;
+              button.onclick = function () {
+                emitControl(control);
+              };
+              body.appendChild(button);
+            } else {
+              var output = document.createElement("output");
+              output.textContent = control.value;
+              var widget = document.createElement(control.type === "slider" ? "input" : "button"),
+                needle;
+              widget.setAttribute("aria-label", control.label);
+              if (control.type === "slider") {
+                widget.type = "range";
+                widget.min = control.min;
+                widget.max = control.max;
+                widget.step = control.step;
+                widget.value = control.value;
+              } else {
+                widget.type = "button";
+                widget.className = "knob";
+                widget.setAttribute("role", "slider");
+                widget.setAttribute("aria-valuemin", control.min);
+                widget.setAttribute("aria-valuemax", control.max);
+                needle = document.createElement("span");
+                needle.className = "knob-needle";
+                needle.setAttribute("aria-hidden", "true");
+                widget.appendChild(needle);
+              }
+              function update(value, emit) {
+                var old = control.value;
+                if (!finite(value)) return;
+                control.value = snap(control, value);
+                output.textContent = control.value;
+                if (control.type === "knob") {
+                  var rotation =
+                    "rotate(" + (-135 + ((control.value - control.min) / (control.max - control.min)) * 270) + "deg)";
+                  needle.style.transform = rotation;
+                  needle.style.webkitTransform = rotation;
+                  widget.setAttribute("aria-valuenow", control.value);
+                } else widget.value = control.value;
+                if (emit !== false && old !== control.value) {
+                  emitControl(control);
+                  save();
+                }
+              }
+              update(control.value, false);
+              if (control.type === "slider") {
+                widget.oninput = widget.onchange = function () {
+                  update(Number(widget.value));
+                };
+              } else {
+                var drag;
+                bindContacts(
+                  widget,
+                  function (id, x, y) {
+                    if (drag) return;
+                    widget.focus();
+                    drag = { id: id, y: y, value: control.value };
+                    widget.classList.add("pressed");
+                  },
+                  function (id, x, y) {
+                    if (drag && drag.id === id) update(drag.value + ((drag.y - y) / 180) * (control.max - control.min));
+                  },
+                  function (id) {
+                    if (drag && drag.id === id) {
+                      drag = null;
+                      widget.classList.remove("pressed");
+                    }
+                  },
+                );
+                widget.onkeydown = function (event) {
+                  var key = keyName(event),
+                    delta = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[key];
+                  if (delta || key === "Home" || key === "End") {
+                    event.preventDefault();
+                    update(key === "Home" ? control.min : key === "End" ? control.max : control.value + delta * control.step);
+                  }
+                };
+              }
+              body.appendChild(widget);
+              body.appendChild(output);
+            }
+            card.appendChild(top);
+            card.appendChild(body);
+            container.appendChild(card);
+          });
+        }
+        render();
+
+        var dialog = $("add-dialog"),
+          overlay = $("add-overlay") || dialog;
+        var typeTrigger = $("type-trigger"),
+          typeOptions = $("type-options").children;
+        var activeType = 0,
+          modalOpen = false,
+          dialogOpener,
+          homeAria;
+        // Also tolerate the old dialog markup during a rolling update; never use its API.
+        if (overlay === dialog) dialog.hidden = true;
+        function highlightType(index) {
+          activeType = (index + typeOptions.length) % typeOptions.length;
+          each(typeOptions, function (option, i) {
+            toggleClass(option, "active", i === activeType);
+          });
+          typeTrigger.setAttribute("aria-activedescendant", typeOptions[activeType].id);
+        }
+        function closeTypes() {
+          $("type-options").hidden = true;
+          typeTrigger.setAttribute("aria-expanded", "false");
+          typeTrigger.removeAttribute("aria-activedescendant");
+        }
+        function openTypes() {
+          var selected = 0;
+          $("type-options").hidden = false;
+          typeTrigger.setAttribute("aria-expanded", "true");
+          each(typeOptions, function (option, index) {
+            if (option.getAttribute("data-value") === $("control-type").value) selected = index;
+          });
+          highlightType(selected);
+        }
+        function chooseType(value) {
+          $("control-type").value = value;
+          each(typeOptions, function (option) {
+            var selected = option.getAttribute("data-value") === value;
+            option.setAttribute("aria-selected", String(selected));
+            if (selected) $("type-value").textContent = option.textContent;
+          });
+          if ($("control-type").onchange) $("control-type").onchange();
+          closeTypes();
+        }
+        typeTrigger.onclick = function () {
+          if ($("type-options").hidden) openTypes();
+          else closeTypes();
+        };
+        each(typeOptions, function (option, index) {
+          option.addEventListener(pointerEvents ? "pointerenter" : "mouseenter", function () {
+            highlightType(index);
+          });
+          option.addEventListener(pointerEvents ? "pointerdown" : "mousedown", prevent);
+          option.onclick = function () {
+            chooseType(option.getAttribute("data-value"));
+            typeTrigger.focus();
+          };
+        });
+        typeTrigger.onkeydown = function (event) {
+          var open = !$("type-options").hidden,
+            key = keyName(event);
+          if (has(["ArrowDown", "ArrowUp", "Home", "End"], key)) {
+            event.preventDefault();
+            if (!open) openTypes();
+            if (key === "Home") highlightType(0);
+            else if (key === "End") highlightType(typeOptions.length - 1);
+            else if (open) highlightType(activeType + (key === "ArrowDown" ? 1 : -1));
+          } else if (open && has(["Enter", " "], key)) {
+            event.preventDefault();
+            chooseType(typeOptions[activeType].getAttribute("data-value"));
+          } else if (open && key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeTypes();
+          } else if (key === "Tab") closeTypes();
+          else if (/^[bsk]$/i.test(key)) {
+            event.preventDefault();
+            if (!open) openTypes();
+            each(typeOptions, function (option, index) {
+              if (option.textContent.charAt(0).toLowerCase() === key.toLowerCase()) highlightType(index);
+            });
+          }
+        };
+        function outsideTypes(event) {
+          if (!$("type-dropdown").contains(event.target)) closeTypes();
+        }
+        if (pointerEvents) document.addEventListener("pointerdown", outsideTypes);
+        else {
+          document.addEventListener("touchstart", outsideTypes, false);
+          document.addEventListener("mousedown", outsideTypes, false);
+        }
+        function closeDialog() {
+          closeTypes();
+          modalOpen = false;
+          overlay.hidden = true;
+          if (overlay === dialog) dialog.removeAttribute("open");
+          if (homeAria === null || typeof homeAria === "undefined") $("home").removeAttribute("aria-hidden");
+          else $("home").setAttribute("aria-hidden", homeAria);
+          if (dialogOpener) dialogOpener.focus();
+        }
+        function focusableFields() {
+          var fields = [];
+          each(dialog.querySelectorAll("button, input, select, textarea, a[href], [tabindex]"), function (field) {
+            if (!field.disabled && field.type !== "hidden" && field.tabIndex >= 0 && field.getClientRects().length)
+              fields.push(field);
+          });
+          return fields;
+        }
+        document.addEventListener("keydown", function (event) {
+          if (!modalOpen) return;
+          var key = keyName(event),
+            fields,
+            first,
+            last;
+          if (key === "Escape") {
+            event.preventDefault();
+            if (!$("type-options").hidden) {
+              closeTypes();
+              typeTrigger.focus();
+            } else closeDialog();
+          } else if (key === "Tab") {
+            fields = focusableFields();
+            first = fields[0];
+            last = fields[fields.length - 1];
+            if (!first) {
+              event.preventDefault();
+              return;
+            }
+            if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        });
+        document.addEventListener("focusin", function (event) {
+          if (modalOpen && !dialog.contains(event.target)) $("control-label").focus();
+        });
+        if (overlay !== dialog)
+          overlay.addEventListener("click", function (event) {
+            if (event.target === overlay) closeDialog();
+          });
+        $("open-add").onclick = function () {
+          dialogOpener = document.activeElement || $("open-add");
+          homeAria = $("home").getAttribute("aria-hidden");
+          $("add-form").reset();
+          chooseType("button");
+          $("form-error").hidden = true;
+          modalOpen = true;
+          overlay.hidden = false;
+          if (overlay === dialog) dialog.setAttribute("open", "");
+          $("control-label").focus();
+          $("home").setAttribute("aria-hidden", "true");
+        };
+        $("cancel-add").onclick = closeDialog;
+        $("control-type").onchange = function () {
+          var ranged = $("control-type").value !== "button";
+          $("range-fields").hidden = !ranged;
+          $("key-field").hidden = ranged;
+          each($("range-fields").querySelectorAll("input"), function (field) {
+            field.disabled = !ranged;
+          });
+        };
+        $("add-form").onsubmit = function (event) {
+          event.preventDefault();
+          var type = $("control-type").value,
+            label = $("control-label").value.trim();
+          var min = Number($("control-min").value),
+            max = Number($("control-max").value),
+            step = Number($("control-step").value);
+          var key = $("control-key").value.trim(),
+            error = "",
+            control;
+          if (!label || label.length > 60) error = "Enter a name (maximum 60 characters).";
+          else if (!has(["button", "slider", "knob"], type)) error = "Choose a control type.";
+          else if (key.length > 80) error = "Shortcut must be at most 80 characters.";
+          else if (controls.length >= 64) error = "Maximum of 64 controls reached.";
+          else if (
+            type !== "button" &&
+            (!finite(min) ||
+              !finite(max) ||
+              !finite(step) ||
+              !$("control-min").value.trim() ||
+              !$("control-max").value.trim() ||
+              !$("control-step").value.trim() ||
+              min < -1e6 ||
+              max > 1e6 ||
+              step < 0.000001 ||
+              step > 1e6 ||
+              !(max > min) ||
+              step > max - min)
+          ) {
+            error = "Max must exceed min. Step must fit within the range and allowed limits.";
+          }
+          if (error) {
+            $("form-error").textContent = error;
+            $("form-error").hidden = false;
+            return;
+          }
+          control = { id: "c-" + Date.now() + "-" + Math.random().toString(36).slice(2), type: type, label: label };
+          if (type === "button") {
+            if (key) control.key = key;
+          } else {
+            control.min = min;
+            control.max = max;
+            control.step = step;
+            control.value = min;
+          }
+          controls.push(control);
+          save();
+          render();
+          closeDialog();
+        };
+      })();
+    </script>
+  </body>
+</html>

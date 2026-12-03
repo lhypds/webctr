@@ -1,0 +1,163 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget } from './server.mjs';
+
+test('detects INPUT_URL from pb-/ph- without contacting the destination', () => {
+  assert.deepEqual(detectInputTarget(''), { mode: 'events', url: '' });
+  const pob = 'http://127.0.0.1:8033/pb-example';
+  const pico = 'http://ph-example.local/';
+  assert.deepEqual(detectInputTarget(pob), { mode: 'pob', url: pob });
+  assert.deepEqual(detectInputTarget(pico), { mode: 'pico-hid', url: pico });
+  assert.equal(detectInputTarget('http://PB-example.local/').mode, 'pob');
+  assert.equal(detectInputTarget('http://192.168.0.10/ph-example').mode, 'pico-hid');
+  assert.throws(() => detectInputTarget('http://localhost/'), /exactly one/);
+  assert.throws(() => detectInputTarget('http://ph-example.local/pb-example'), /exactly one/);
+  assert.throws(() => detectInputTarget('http://localhost/?target=pb-example'), /exactly one/);
+  assert.throws(() => detectInputTarget('file:///tmp/pb-example'), /HTTP/);
+  assert.throws(() => detectInputTarget('http://user:password@pb-example.local/'), /credentials/);
+});
+
+test('selects one input backend explicitly and preserves existing Pob configuration', () => {
+  const empty = { pobUrl: '', picoHidUrl: '', backend: '' };
+  assert.equal(inputTarget(empty).mode, 'events');
+  assert.equal(inputTarget({ ...empty, pobUrl: 'http://localhost:8033/pb-test' }).mode, 'pob');
+  assert.equal(inputTarget({ ...empty, picoHidUrl: 'http://ph-test.local/' }).mode, 'pico-hid');
+  const both = { pobUrl: 'http://localhost:8033/pb-test', picoHidUrl: 'http://ph-test.local/', backend: '' };
+  assert.throws(() => inputTarget(both), /INPUT_BACKEND/);
+  assert.equal(inputTarget({ ...both, backend: 'pico-hid' }).url, both.picoHidUrl);
+  assert.equal(inputTarget({ ...both, backend: 'pob' }).url, both.pobUrl);
+  assert.equal(inputTarget({ ...both, backend: 'events' }).url, '');
+  assert.throws(() => inputTarget({ ...empty, backend: 'pico-hid' }), /PICO_HID_URL/);
+  assert.throws(() => inputTarget({ ...empty, backend: 'other' }), /Invalid/);
+  assert.throws(() => inputTarget({ ...empty, picoHidUrl: 'file:///tmp/test' }), /HTTP/);
+});
+
+test('validates each supported event and rejects invalid input', () => {
+  for (const event of [
+    { type: 'text', text: '日本語 👋' }, { type: 'key', key: 'CTRL+c' },
+    { type: 'move', x: -1.5, y: 2 }, { type: 'scroll', x: 0, y: 40 },
+    { type: 'click', button: 'left' }, { type: 'click', button: 'right' },
+    { type: 'button', id: 'one', label: 'Play', key: 'Space' },
+    { type: 'slider', id: 'two', label: 'Level', value: 10 },
+    { type: 'knob', id: 'three', label: 'Pan', value: -0.5 },
+  ]) assert.equal(validEvent(event), true, JSON.stringify(event));
+  for (const event of [null, {}, [], { type: 'unknown' }, { type: 'text', text: '' },
+    { type: 'text', text: 'x'.repeat(8193) }, { type: 'key', key: 12 },
+    { type: 'move', x: Infinity, y: 0 }, { type: 'click', button: 'middle' },
+    { type: 'knob', id: 'a', label: 'A', value: '10' },
+  ]) assert.equal(validEvent(event), false);
+});
+
+test('maps keyboard/mouse events to Pob without inventing slider actions', () => {
+  assert.equal(pobCommand({ type: 'text', text: 'a&b=字' }), 'typing=a&b=字');
+  assert.equal(pobCommand({ type: 'key', key: 'Enter' }), 'keycode=ENTER');
+  assert.equal(pobCommand({ type: 'key', key: 'META+ArrowLeft' }), 'keycode=GUI+LEFT');
+  assert.equal(pobCommand({ type: 'key', key: 'PageDown' }), 'keycode=PAGE_DOWN');
+  assert.equal(pobCommand({ type: 'move', x: 1.8, y: -3.2 }), 'mouse=MOVE(2,-3)');
+  assert.equal(pobCommand({ type: 'scroll', x: 0, y: 80 }), 'mouse=SCROLL(0,-2)');
+  assert.equal(pobCommand({ type: 'click', button: 'right' }), 'mouse=RIGHT_CLICK(0,0)');
+  assert.equal(pobCommand({ type: 'button', key: 'Space' }), 'keycode=SPACE');
+  assert.equal(pobCommand({ type: 'slider', value: 3 }), null);
+});
+
+test('serves static HTML and handles event validation, origin and failures', async (t) => {
+  const events = [];
+  const server = createServer({
+    onEvent: async (event) => {
+      if (event.key === 'fail') throw new Error('test delivery failure');
+      events.push(event);
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (body, headers = {}) => fetch(`${base}/api/events`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /text\/html/);
+  assert.match(await page.text(), /<title>webctr<\/title>/);
+  assert.equal((await fetch(`${base}/webctr.html`)).status, 200);
+  assert.equal((await (await fetch(`${base}/api/status`)).json()).ok, true);
+  const event = { type: 'text', text: 'hello 日本語 👋' };
+  assert.equal((await post(event, { Origin: base })).status, 200);
+  assert.deepEqual(events, [event]);
+  assert.equal((await post('{')).status, 400);
+  assert.equal((await post({ type: 'oops' })).status, 400);
+  assert.equal((await post(event, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post(event, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await post(event, { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await post('x'.repeat(65537))).status, 413);
+  assert.equal((await post({ type: 'key', key: 'fail' })).status, 502);
+  assert.equal((await fetch(`${base}/server.mjs`)).status, 404);
+});
+
+test('optional Pob forwarding posts plain text; custom values remain local', async (t) => {
+  const received = [], logged = [];
+  const pob = createServer({ onEvent: () => { } });
+  // A tiny HTTP receiver stands in for Pob's existing command endpoint.
+  pob.removeAllListeners('request');
+  pob.on('request', async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    received.push(body);
+    res.end('ok');
+  });
+  await new Promise((resolve) => pob.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => pob.close(resolve)));
+  const handler = eventHandler({ pobUrl: `http://127.0.0.1:${pob.address().port}/`, log: (event) => logged.push(event) });
+  await handler({ type: 'key', key: 'Enter' });
+  await handler({ type: 'knob', id: 'a', label: 'A', value: 5 });
+  assert.deepEqual(received, ['keycode=ENTER']);
+  assert.equal(logged.length, 2);
+});
+
+test('pico-hid receives keyboard, mouse and integer scroll commands through the API', async (t) => {
+  const received = [];
+  const device = createServer({ target: { mode: 'events', url: '' }, onEvent: () => { } });
+  device.removeAllListeners('request');
+  let upstreamFailure = false;
+  device.on('request', async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ path: req.url, method: req.method, type: req.headers['content-type'], body: Buffer.concat(chunks).toString() });
+    res.writeHead(upstreamFailure ? 503 : 200);
+    res.end('OK');
+  });
+  await new Promise(resolve => device.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => device.close(resolve)));
+  const target = { mode: 'pico-hid', url: `http://127.0.0.1:${device.address().port}/` };
+  const server = createServer({ target, onEvent: eventHandler({ target, log: () => { } }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = event => fetch(base + '/api/events', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
+  });
+  assert.equal((await (await fetch(base + '/api/status')).json()).mode, 'pico-hid');
+  for (const event of [
+    { type: 'text', text: 'Hello & world! ' },
+    { type: 'key', key: 'META+ArrowLeft' },
+    { type: 'key', key: 'Backspace' },
+    { type: 'button', id: 'b', label: 'Return', key: 'Enter' },
+    { type: 'move', x: 12.4, y: -3.1 },
+    { type: 'click', button: 'left' }, { type: 'click', button: 'right' },
+    ...Array.from({ length: 4 }, () => ({ type: 'scroll', x: 0, y: 10 })),
+    { type: 'scroll', x: 0, y: -80 },
+    { type: 'scroll', x: 80, y: 0 },
+    { type: 'slider', id: 's', label: 'Value', value: 2 },
+  ]) assert.equal((await post(event)).status, 200);
+  assert.deepEqual(received.map(r => r.body), [
+    'typing=Hello & world! ', 'keycode=GUI+LEFT', 'keycode=BACKSPACE', 'keycode=ENTER',
+    'mouse=MOVE(12,-3)', 'mouse=CLICK(0,0)', 'mouse=RIGHT_CLICK(0,0)',
+    'mouse=SCROLL(0,-1)', 'mouse=SCROLL(0,2)',
+  ]);
+  assert.ok(received.every(r => r.path === '/' && r.method === 'POST' && r.type === 'text/plain; charset=utf-8'));
+  const count = received.length;
+  assert.equal((await post({ type: 'text', text: '日本語' })).status, 502);
+  assert.equal(received.length, count);
+  upstreamFailure = true;
+  assert.equal((await post({ type: 'key', key: 'Enter' })).status, 502);
+});
