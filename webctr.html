@@ -79,10 +79,6 @@
           background: var(--ink);
         }
       }
-      main {
-        max-width: 630px;
-        margin: 0 auto;
-      }
       header {
         display: flex;
         align-items: baseline;
@@ -433,6 +429,55 @@
         font-size: 16px;
         appearance: none;
       }
+      /* Number field with app-style up/down buttons in place of the
+         browser's spinner. */
+      input[type="number"]::-webkit-inner-spin-button,
+      input[type="number"]::-webkit-outer-spin-button {
+        margin: 0;
+        -webkit-appearance: none;
+      }
+      .stepper {
+        display: flex;
+        height: 48px;
+      }
+      .stepper input[type="number"] {
+        flex: 1 1 0%;
+        width: 0;
+        border-right: 0;
+        -moz-appearance: textfield;
+      }
+      .stepper-buttons {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        width: 48px;
+      }
+      .stepper-buttons button {
+        flex: 1 1 0%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 0;
+        padding: 0;
+      }
+      .stepper-buttons button + button {
+        border-top: 0;
+      }
+      .stepper-buttons button::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-right: 1px solid;
+        border-bottom: 1px solid;
+      }
+      .step-up::after {
+        margin-top: 4px;
+        transform: rotate(225deg);
+      }
+      .step-down::after {
+        margin-top: -4px;
+        transform: rotate(45deg);
+      }
       .type-field {
         display: grid;
         gap: 8px;
@@ -585,11 +630,8 @@
         margin: 6px;
         border-color: #111;
       }
-      /* With controls added, the page spans the screen and the mode buttons
-         join the controls as squares; layoutControls() sets each size. */
-      main.wide {
-        max-width: none;
-      }
+      /* With controls added, the mode buttons join the controls as squares;
+         layoutControls() sets each size. */
       main.wide .launchers {
         display: none;
       }
@@ -1012,6 +1054,17 @@
               >Sent on each tap. Leave empty for a custom event.</span
             ></label
           >
+          <label id="entity-field" hidden
+            >Home Assistant entity (optional)<input
+              id="control-entity"
+              maxlength="120"
+              placeholder="e.g. light.living_room, climate.bedroom"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false" /><span class="hint" style="margin: 0"
+              >Switch: on/off. Button: toggle. Slider/knob: brightness %, temperature, volume…</span
+            ></label
+          >
           <div id="range-fields" class="numbers" hidden>
             <label
               >Min<input id="control-min" type="number" value="0" min="-1000000" max="1000000" step="any" required disabled
@@ -1024,7 +1077,11 @@
             /></label>
           </div>
           <label id="size-field"
-            >Size<input id="control-size" type="number" value="1" min="1" max="4" step="1" required /><span
+            >Size<span class="stepper"
+              ><input id="control-size" type="number" value="1" min="1" max="4" step="1" required /><span class="stepper-buttons"
+                ><button type="button" class="step-up" data-step="1" aria-label="Increase size" tabindex="-1"></button
+                ><button type="button" class="step-down" data-step="-1" aria-label="Decrease size" tabindex="-1"></button></span></span
+            ><span
               class="hint"
               style="margin: 0"
               >1 is a square. 2 is twice as wide, and so on.</span
@@ -1169,6 +1226,7 @@
             var device = !!data && (data.mode === "pob" || data.mode === "pico-hid");
             $("open-keyboard").hidden = $("open-touchpad").hidden = !device;
             $("open-view").hidden = !(device && data.view);
+            homeEnabled = !!data && !!data.home;
             layoutControls();
             if (!data) {
               if (!sending && !failed) setStatus("backend offline", true);
@@ -1716,7 +1774,11 @@
           };
         });
 
-        var controls = [];
+        var controls = [],
+          homeEnabled = false;
+        function validEntity(value) {
+          return typeof value === "string" && value.length <= 120 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
+        }
         function validControl(c) {
           return (
             c &&
@@ -1727,6 +1789,7 @@
             c.label.length <= 60 &&
             has(["button", "slider", "knob", "switch"], c.type) &&
             (typeof c.size === "undefined" || has([1, 2, 3, 4], c.size)) &&
+            (typeof c.entity === "undefined" || validEntity(c.entity)) &&
             (c.type === "button"
               ? !c.key || (typeof c.key === "string" && c.key.length <= 80)
               : c.type === "switch"
@@ -1763,6 +1826,7 @@
         }
         function emitControl(control) {
           var event = { type: control.type, id: control.id, label: control.label };
+          if (control.entity) event.entity = control.entity;
           if (control.type === "button") {
             if (control.key) event.key = control.key;
           } else event.value = control.value;
@@ -2293,6 +2357,7 @@
           if (control) {
             $("control-label").value = control.label;
             $("control-key").value = control.key || "";
+            $("control-entity").value = control.entity || "";
             $("control-size").value = control.type === "slider" ? 1 : control.size || 1;
             if (has(["slider", "knob"], control.type)) {
               $("control-min").value = control.min;
@@ -2300,6 +2365,8 @@
               $("control-step").value = control.step;
             }
           }
+          // Shown when the server has Home Assistant, or this control already names an entity.
+          $("entity-field").hidden = !(homeEnabled || $("control-entity").value);
           $("form-error").hidden = true;
           modalOpen = true;
           overlay.hidden = false;
@@ -2316,12 +2383,26 @@
             slider = $("control-type").value === "slider";
           $("size-field").hidden = slider;
           $("control-size").disabled = slider;
+          each($("size-field").querySelectorAll("button"), function (button) {
+            button.disabled = slider;
+          });
           $("range-fields").hidden = !ranged;
           $("key-field").hidden = $("control-type").value !== "button";
           each($("range-fields").querySelectorAll("input"), function (field) {
             field.disabled = !ranged;
           });
         };
+        each(document.querySelectorAll(".stepper"), function (stepper) {
+          var input = stepper.querySelector("input");
+          each(stepper.querySelectorAll("button"), function (button) {
+            button.onclick = function () {
+              var min = Number(input.min),
+                max = Number(input.max),
+                value = Math.round(Number(input.value)) || min;
+              input.value = Math.max(min, Math.min(max, value + Number(button.getAttribute("data-step"))));
+            };
+          });
+        });
         $("add-form").onsubmit = function (event) {
           event.preventDefault();
           var type = $("control-type").value,
@@ -2331,11 +2412,13 @@
             step = Number($("control-step").value),
             size = Number($("control-size").value);
           var key = $("control-key").value.trim(),
+            entity = $("control-entity").value.trim().toLowerCase(),
             error = "",
             control;
           if (!label || label.length > 60) error = "Enter a name (maximum 60 characters).";
           else if (!has(["button", "slider", "knob", "switch"], type)) error = "Choose a control type.";
           else if (key.length > 80) error = "Shortcut must be at most 80 characters.";
+          else if (entity && !validEntity(entity)) error = "Entity must look like light.living_room.";
           else if (!editingId && controls.length >= 64) error = "Maximum of 64 controls reached.";
           else if (type !== "slider" && !has([1, 2, 3, 4], size)) error = "Size must be a whole number from 1 to 4.";
           else if (
@@ -2370,6 +2453,7 @@
             label: label,
           };
           control.size = type === "slider" ? 2 : size;
+          if (entity) control.entity = entity;
           if (type === "button") {
             if (key) control.key = key;
           } else if (type === "switch") {

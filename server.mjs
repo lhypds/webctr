@@ -5,9 +5,12 @@ import { pathToFileURL } from 'node:url';
 const html = new URL('./webctr.html', import.meta.url);
 const number = (value) => Number.isFinite(value) && Math.abs(value) <= 1e6;
 const label = (value) => typeof value === 'string' && value.length > 0 && value.length <= 120;
+// A Home Assistant entity id: domain.object_id, e.g. light.living_room.
+export const validEntity = (value) => typeof value === 'string' && value.length <= 120 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
 
 export function validEvent(event) {
   if (!event || typeof event !== 'object') return false;
+  if (event.entity !== undefined && !(['button', 'slider', 'knob', 'switch'].includes(event.type) && validEntity(event.entity))) return false;
   switch (event.type) {
     case 'text': return typeof event.text === 'string' && event.text.length > 0 && event.text.length <= 8192;
     case 'key': return label(event.key);
@@ -82,12 +85,76 @@ export function detectInputTarget(inputUrl) {
   return { mode: pob ? 'pob' : 'pico-hid', url: url.href };
 }
 
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const ON_OFF = ['light', 'switch', 'fan', 'climate', 'input_boolean', 'media_player', 'humidifier', 'siren', 'automation', 'water_heater', 'vacuum'];
+
+// The Home Assistant service a control event with an entity calls, or null if
+// that kind of entity has no matching action. Switches turn it on/off, buttons
+// toggle (or run a scene/script, or press a button entity), and sliders/knobs
+// set the value that suits the domain: brightness %, target temperature, etc.
+export function homeCall(event) {
+  const entity = event.entity;
+  if (!validEntity(entity)) return null;
+  const domain = entity.split('.')[0];
+  const call = (service, data = {}, serviceDomain = domain) => ({ domain: serviceDomain, service, data: { entity_id: entity, ...data } });
+  if (event.type === 'switch') {
+    if (domain === 'cover') return call(event.value ? 'open_cover' : 'close_cover');
+    if (domain === 'lock') return call(event.value ? 'lock' : 'unlock');
+    return ON_OFF.includes(domain) ? call(event.value ? 'turn_on' : 'turn_off') : call(event.value ? 'turn_on' : 'turn_off', {}, 'homeassistant');
+  }
+  if (event.type === 'button') {
+    if (['scene', 'script'].includes(domain)) return call('turn_on');
+    if (['button', 'input_button'].includes(domain)) return call('press');
+    return call('toggle', {}, 'homeassistant');
+  }
+  if (event.type === 'slider' || event.type === 'knob') {
+    const value = event.value;
+    switch (domain) {
+      case 'light': return value <= 0 ? call('turn_off') : call('turn_on', { brightness_pct: clamp(Math.round(value), 1, 100) });
+      case 'climate': case 'water_heater': return call('set_temperature', { temperature: value });
+      case 'fan': return call('set_percentage', { percentage: clamp(Math.round(value), 0, 100) });
+      case 'cover': return call('set_cover_position', { position: clamp(Math.round(value), 0, 100) });
+      case 'media_player': return call('volume_set', { volume_level: clamp(value / 100, 0, 1) });
+      case 'humidifier': return call('set_humidity', { humidity: clamp(Math.round(value), 0, 100) });
+      case 'number': case 'input_number': return call('set_value', { value });
+      default: return null;
+    }
+  }
+  return null;
+}
+
+export function homeTarget({ url = process.env.HA_URL || '', token = process.env.HA_TOKEN || '' } = {}) {
+  if (!url) return null;
+  const parsed = new URL(url);
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('HA_URL must use HTTP or HTTPS.');
+  if (parsed.username || parsed.password) throw new Error('HA_URL must not contain credentials.');
+  if (!token) throw new Error('HA_TOKEN is required when HA_URL is set.');
+  return { url: parsed.origin + parsed.pathname.replace(/\/+$/, ''), token };
+}
+
+async function callHome(home, { domain, service, data }) {
+  const response = await fetch(`${home.url}/api/services/${domain}/${service}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${home.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`Home Assistant returned ${response.status} for ${domain}.${service}`);
+}
+
 // Replace this handler to connect buttons, sliders, knobs and switches to your own app.
 export function eventHandler(options = {}) {
   const target = options.target || inputTarget(options);
+  const home = options.home === undefined ? null : options.home;
   const log = options.log || console.log;
   let wheelX = 0, wheelY = 0;
   return async (event) => {
+    if (event.entity) {
+      if (!home) throw new Error('This control names an entity, but HA_URL is not set.');
+      const call = homeCall(event);
+      if (!call) throw new Error(`No ${event.type} action for ${event.entity}.`);
+      await callHome(home, call);
+    }
     if (target.url) {
       let command = pobCommand(event);
       // CircuitPython's US keyboard layout cannot type arbitrary Unicode.
@@ -119,7 +186,7 @@ export function eventHandler(options = {}) {
   };
 }
 
-export function createServer({ target = inputTarget(), onEvent = eventHandler({ target }) } = {}) {
+export function createServer({ target = inputTarget(), home = null, onEvent = eventHandler({ target, home }) } = {}) {
   return http.createServer(async (req, res) => {
     const reply = (code, body, type = 'application/json; charset=utf-8') => {
       res.writeHead(code, {
@@ -136,7 +203,7 @@ export function createServer({ target = inputTarget(), onEvent = eventHandler({ 
         return reply(200, await readFile(html, 'utf8'), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && path === '/api/status') {
-        return reply(200, { ok: true, mode: target.mode, id: targetId(target), view: target.mode === 'pob' });
+        return reply(200, { ok: true, mode: target.mode, id: targetId(target), view: target.mode === 'pob', home: !!home });
       }
       if (req.method === 'GET' && path === '/api/view') {
         // Pob answers a GET on its instance address with the current frame.
@@ -198,9 +265,11 @@ if (entryPoint && import.meta.url === pathToFileURL(entryPoint).href) {
   const target = process.env.INPUT_URL !== undefined
     ? detectInputTarget(process.env.INPUT_URL)
     : inputTarget();
-  createServer({ target }).listen(port, host, () => {
+  const home = homeTarget();
+  createServer({ target, home }).listen(port, host, () => {
     console.log(`webctr: http://${host}:${port}`);
     console.log(target.url ? `Forwarding keyboard/mouse to ${target.mode}.` : 'Event mode: inputs are printed here. Configure POB_URL or PICO_HID_URL for input forwarding.');
+    if (home) console.log(`Controls with an entity call Home Assistant at ${home.url}.`);
     if (process.send) process.send('ready');
   });
 }

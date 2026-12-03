@@ -20,9 +20,11 @@ Usage: webctr <command>
   stop                Stop the webctr PM2 process
   restart             Restart webctr, applying the current .env
   set KEY=VALUE       Save a setting in .env (KEY is case-insensitive)
-                      Keys: INPUT_URL, HOST, PORT
+                      Keys: INPUT_URL, HOST, PORT, HA_URL, HA_TOKEN
                       e.g. webctr set input_url=http://127.0.0.1:8033/pb-xxxx
                            webctr set INPUT_URL=        (logging only)
+                           webctr set ha_url=http://homeassistant.local:8123
+                           webctr set ha_token=eyJ...   (long-lived access token)
 EOF
 }
 
@@ -49,8 +51,15 @@ set_value() {
         || { echo "PORT must be a number from 1 to 65535." >&2; exit 1; } ;;
     HOST)
       [[ -n "$value" && "$value" != *[[:space:]]* ]] || { echo "HOST must not be empty." >&2; exit 1; } ;;
+    HA_URL)
+      [[ -z "$value" ]] || WEBCTR_VALUE="$value" node --input-type=module -e "
+        import { homeTarget } from '$ROOT/server.mjs';
+        try { homeTarget({ url: process.env.WEBCTR_VALUE, token: 'x' }); }
+        catch (error) { console.error('Invalid HA_URL: ' + error.message); process.exit(1); }" ;;
+    HA_TOKEN)
+      [[ "$value" != *[[:space:]]* ]] || { echo "HA_TOKEN must not contain spaces." >&2; exit 1; } ;;
     *)
-      echo "Unknown setting: $key (use INPUT_URL, HOST or PORT)." >&2; exit 1 ;;
+      echo "Unknown setting: $key (use INPUT_URL, HOST, PORT, HA_URL or HA_TOKEN)." >&2; exit 1 ;;
   esac
   [[ "$value" != *$'\n'* && "$value" != *'"'* && "$value" != *"'"* ]] \
     || { echo "Value must not contain quotes or newlines." >&2; exit 1; }
@@ -64,7 +73,9 @@ set_value() {
     END { if (!done) print line }
   ' "$ENV_FILE" > "$tmp"
   mv "$tmp" "$ENV_FILE"
-  echo "Saved $key=$value in .env. Run 'webctr restart' to apply."
+  local shown="$value"
+  [[ "$key" != HA_TOKEN || -z "$value" ]] || shown="${value:0:4}…"
+  echo "Saved $key=$shown in .env. Run 'webctr restart' to apply."
 }
 
 case "${1:-}" in

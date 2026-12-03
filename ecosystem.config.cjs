@@ -24,6 +24,8 @@ module.exports = {
       POB_URL: process.env.POB_URL || '',
       PICO_HID_URL: process.env.PICO_HID_URL || '',
       INPUT_BACKEND: process.env.INPUT_BACKEND || '',
+      HA_URL: process.env.HA_URL || '',
+      HA_TOKEN: process.env.HA_TOKEN || '',
     },
   }],
 };

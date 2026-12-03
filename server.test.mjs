@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget, targetId } from './server.mjs';
+import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget, targetId, homeCall, homeTarget } from './server.mjs';
 
 test('detects INPUT_URL from pb-/ph- without contacting the destination', () => {
   assert.deepEqual(detectInputTarget(''), { mode: 'events', url: '' });
@@ -183,7 +183,7 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', view: true });
+  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', view: true, home: false });
   const frame = await fetch(base + '/api/view?w=800&t=1');
   assert.equal(frame.status, 200);
   assert.equal(frame.headers.get('content-type'), 'image/jpeg');
@@ -195,8 +195,70 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => plain.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => plain.close(resolve)));
   const other = `http://127.0.0.1:${plain.address().port}`;
-  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', view: false });
+  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', view: false, home: false });
   assert.equal(targetId({ mode: 'pico-hid', url: 'http://ph-desk.local/' }), 'ph-desk');
   assert.equal(targetId({ mode: 'pob', url: 'http://192.168.1.4:8033/' }), 'pob');
   assert.equal((await fetch(other + '/api/view')).status, 404);
+});
+
+test('maps entity controls to Home Assistant services', () => {
+  const e = (type, entity, value) => homeCall({ type, id: 'i', label: 'L', entity, value });
+  assert.deepEqual(e('switch', 'light.desk', true), { domain: 'light', service: 'turn_on', data: { entity_id: 'light.desk' } });
+  assert.deepEqual(e('switch', 'climate.ac', false), { domain: 'climate', service: 'turn_off', data: { entity_id: 'climate.ac' } });
+  assert.equal(e('switch', 'cover.blind', true).service, 'open_cover');
+  assert.equal(e('switch', 'group.all', true).domain, 'homeassistant');
+  assert.deepEqual(e('button', 'light.desk'), { domain: 'homeassistant', service: 'toggle', data: { entity_id: 'light.desk' } });
+  assert.equal(e('button', 'scene.movie').service, 'turn_on');
+  assert.equal(e('button', 'button.restart').service, 'press');
+  assert.deepEqual(e('knob', 'climate.ac', 24.5).data, { entity_id: 'climate.ac', temperature: 24.5 });
+  assert.equal(e('slider', 'climate.ac', 24.5).service, 'set_temperature');
+  assert.deepEqual(e('slider', 'light.desk', 150).data, { entity_id: 'light.desk', brightness_pct: 100 });
+  assert.equal(e('slider', 'light.desk', 0).service, 'turn_off');
+  assert.equal(e('slider', 'media_player.tv', 30).data.volume_level, 0.3);
+  assert.equal(e('slider', 'sensor.temp', 3), null);
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'light.desk' }), true);
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'Light Desk' }), false);
+  assert.equal(validEvent({ type: 'key', key: 'a', entity: 'light.desk' }), false);
+  assert.equal(homeTarget({ url: '', token: '' }), null);
+  assert.deepEqual(homeTarget({ url: 'http://ha.local:8123/', token: 't' }), { url: 'http://ha.local:8123', token: 't' });
+  assert.throws(() => homeTarget({ url: 'http://ha.local:8123', token: '' }), /HA_TOKEN/);
+  assert.throws(() => homeTarget({ url: 'ftp://ha.local', token: 't' }), /HTTP/);
+});
+
+test('entity controls call Home Assistant with the token; failures are reported', async (t) => {
+  const received = [];
+  let status = 200;
+  const ha = createServer({ onEvent: () => { } });
+  ha.removeAllListeners('request');
+  ha.on('request', async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    received.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) });
+    res.writeHead(status);
+    res.end('[]');
+  });
+  await new Promise(resolve => ha.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => ha.close(resolve)));
+  const target = { mode: 'events', url: '' };
+  const home = homeTarget({ url: `http://127.0.0.1:${ha.address().port}`, token: 'secret' });
+  const server = createServer({ target, home, onEvent: eventHandler({ target, home, log: () => { } }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = event => fetch(base + '/api/events', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
+  });
+  assert.equal((await (await fetch(base + '/api/status')).json()).home, true);
+  assert.equal((await post({ type: 'switch', id: 'a', label: 'AC', value: true, entity: 'climate.ac' })).status, 200);
+  assert.equal((await post({ type: 'knob', id: 'b', label: 'Temp', value: 23, entity: 'climate.ac' })).status, 200);
+  assert.equal((await post({ type: 'slider', id: 'c', label: 'Plain', value: 3 })).status, 200);
+  assert.deepEqual(received, [
+    { url: '/api/services/climate/turn_on', auth: 'Bearer secret', body: { entity_id: 'climate.ac' } },
+    { url: '/api/services/climate/set_temperature', auth: 'Bearer secret', body: { entity_id: 'climate.ac', temperature: 23 } },
+  ]);
+  assert.equal((await post({ type: 'slider', id: 'd', label: 'S', value: 3, entity: 'sensor.temp' })).status, 502);
+  status = 401;
+  assert.equal((await post({ type: 'switch', id: 'a', label: 'AC', value: false, entity: 'climate.ac' })).status, 502);
+  const plain = eventHandler({ target, log: () => { } });
+  await assert.rejects(plain({ type: 'switch', id: 'a', label: 'AC', value: true, entity: 'climate.ac' }), /HA_URL/);
 });

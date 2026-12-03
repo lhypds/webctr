@@ -18,7 +18,7 @@ Requires Node.js 22+. Run `npm start` and open <http://127.0.0.1:3000>. No insta
 Run `./install.sh` to put a `webctr` command on your PATH. It is a symlink to this checkout, in `/usr/local/bin` if writable, otherwise `~/.local/bin`; set `BIN_DIR` to choose another directory. `./uninstall.sh` removes only that symlink.
 
 - `webctr start`, `webctr stop` and `webctr restart` run the scripts above.
-- `webctr set input_url=http://127.0.0.1:8033/pb-xxxx` saves a setting in `.env`. The key is case-insensitive, and `INPUT_URL`, `HOST` and `PORT` are accepted. The URL is checked the same way the server checks it, and `webctr set INPUT_URL=` switches back to logging only. Run `webctr restart` afterwards to apply the change.
+- `webctr set input_url=http://127.0.0.1:8033/pb-xxxx` saves a setting in `.env`. The key is case-insensitive, and `INPUT_URL`, `HOST`, `PORT`, `HA_URL` and `HA_TOKEN` are accepted (see [Home Assistant](#home-assistant-lights-air-conditioners-)). The URL is checked the same way the server checks it, and `webctr set INPUT_URL=` switches back to logging only. Run `webctr restart` afterwards to apply the change.
 
 These scripts work from any working directory. PM2 manages the process, automatic crash restarts, and logs; no app-managed PID files are used. View output with `pm2 logs webctr` and status with `pm2 status webctr`. Configuration is in [ecosystem.config.cjs](ecosystem.config.cjs).
 
@@ -39,7 +39,25 @@ The frontend includes older iPad/Safari fallbacks: ES5 JavaScript, XMLHttpReques
 - **Keyboard:** shows one large latest character in the middle, with recent typed text in gray above it. Tap the panel to focus the native keyboard. Special keys use Pob-style symbols such as Backspace `⌫`, Return `⏎`, Tab `⇥`, or arrows; display icons are never sent as text. All typed/pasted text is forwarded, and IME input stays intact until committed. The gray text is a local preview capped at 512 characters, not a synchronized remote document. Supports mobile keyboards, hardware shortcuts, and special keys. Back returns home.
 - **View:** shows the controlled screen, refreshed up to about 10 times a second while the view is open. It uses Pob's view API (a GET on the Pob instance address, as a JPEG sized to the phone), proxied through `GET /api/view?w=<px>`. The View button appears only when the backend is Pob.
 - **Touchpad:** drag to move, tap to left-click, long-press (hold one finger still for 0.5 s, then lift) or two-finger tap to right-click, two-finger drag or mouse wheel to scroll. Dedicated left/right click buttons are also available. Arrow keys move the pointer; Enter/Space clicks when the pad is focused.
-- **Add control:** add a button, slider, knob, or switch. Buttons can send an optional key/shortcut (e.g. `Space`, `Enter`, `CTRL+c`). Drag knobs up/down or use arrow keys. Tap a switch to turn it on or off; it sends `true` or `false`. Once a control exists, the page spans the screen as a grid of squares the size of the Keyboard button, with the mode buttons first. Buttons, knobs and switches take a size from 1 to 4 squares wide (default 1, a square); sliders are always 2. Controls and values persist in local browser storage; × removes them. Saved values are not automatically sent when the page loads.
+- **Add control:** add a button, slider, knob, or switch. Buttons can send an optional key/shortcut (e.g. `Space`, `Enter`, `CTRL+c`). Drag knobs up/down or use arrow keys. Tap a switch to turn it on or off; it sends `true` or `false`. The page always spans the full window; once a control exists, it becomes a grid of squares the size of the Keyboard button, with the mode buttons first. Buttons, knobs and switches take a size from 1 to 4 squares wide (default 1, a square); sliders are always 2. Controls and values persist in local browser storage; × removes them. Saved values are not automatically sent when the page loads.
+
+## Home Assistant (lights, air conditioners, …)
+
+Controls can drive smart-home devices through [Home Assistant](https://www.home-assistant.io/), which supports most light and AC brands and can still be linked to Google Home for voice. Google's own Home APIs are mobile-app only, and its server API (SDM) covers Nest devices only, so webctr talks to Home Assistant instead.
+
+1. In Home Assistant, open your profile → Security → **Long-lived access tokens** and create one.
+2. `webctr set ha_url=http://homeassistant.local:8123`, `webctr set ha_token=<token>`, then `webctr restart`.
+3. In webctr, add or edit a control and fill in **Home Assistant entity**, such as `light.living_room` or `climate.bedroom` (Settings → Devices & services → Entities shows the ids). The field appears once the server has `HA_URL`.
+
+What each control does with an entity:
+
+| Control      | Action                                                                                                                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Switch       | `turn_on` / `turn_off` (covers open/close, locks lock/unlock)                                                                                                                                                                            |
+| Button       | toggle; a `scene` or `script` runs, a `button` entity is pressed                                                                                                                                                                         |
+| Slider, knob | `light`: brightness % (0 turns it off) · `climate`/`water_heater`: target temperature · `fan`: speed % · `cover`: position % · `media_player`: volume % · `humidifier`: humidity % · `number`/`input_number`: the value itself |
+
+For an air conditioner, use a switch for power and a knob with, say, min 16, max 30, step 0.5 for the temperature. A button may have both a key and an entity; both are sent. A failed Home Assistant call shows as an undelivered input. The token stays on the server and never reaches the page.
 
 ## Backend
 
@@ -57,6 +75,8 @@ Event shapes:
 | `button`         | `id`, `label`, optional `key`         |
 | `slider`, `knob` | `id`, `label`, `value`                |
 | `switch`         | `id`, `label`, `value` (boolean)      |
+
+`button`, `slider`, `knob` and `switch` may also carry `entity`, a Home Assistant entity id.
 
 Events are sent sequentially. Pending motion/value changes are coalesced, and failed events are not retried to avoid duplicate input. Connection/delivery errors appear on the home screen.
 
