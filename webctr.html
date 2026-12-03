@@ -1089,6 +1089,17 @@
               >Switch: on/off. Button: toggle. Slider/knob: brightness %, temperature, volume…</span
             ></label
           >
+          <label id="mode-field" hidden
+            >Mode<select id="control-mode">
+              <option value="">Last used (may turn on in fan mode)</option>
+              <option value="heat">Heat</option>
+              <option value="cool">Cool</option>
+              <option value="dry">Dry</option>
+              <option value="fan_only">Fan only</option>
+              <option value="heat_cool">Heat/cool (auto)</option>
+              <option value="auto">Auto</option></select
+            ><span class="hint" style="margin: 0">Switch turns the air conditioner on in this mode; a button sets it.</span></label
+          >
           <div id="range-fields" class="numbers" hidden>
             <label
               >Min<input id="control-min" type="number" value="0" min="-1000000" max="1000000" step="any" required disabled
@@ -1805,6 +1816,10 @@
         function validEntity(value) {
           return typeof value === "string" && value.length <= 120 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
         }
+        var HVAC_MODES = ["heat", "cool", "dry", "fan_only", "heat_cool", "auto"];
+        function climateEntity(value) {
+          return validEntity(value) && value.indexOf("climate.") === 0;
+        }
         function validControl(c) {
           return (
             c &&
@@ -1816,6 +1831,7 @@
             has(["button", "slider", "knob", "switch"], c.type) &&
             (typeof c.size === "undefined" || has([1, 2, 3, 4], c.size)) &&
             (typeof c.entity === "undefined" || validEntity(c.entity)) &&
+            (typeof c.mode === "undefined" || (has(HVAC_MODES, c.mode) && has(["button", "switch"], c.type) && climateEntity(c.entity))) &&
             (c.type === "button"
               ? !c.key || (typeof c.key === "string" && c.key.length <= 80)
               : c.type === "switch"
@@ -1853,6 +1869,7 @@
         function emitControl(control) {
           var event = { type: control.type, id: control.id, label: control.label };
           if (control.entity) event.entity = control.entity;
+          if (control.mode) event.mode = control.mode;
           if (control.type === "button") {
             if (control.key) event.key = control.key;
           } else event.value = control.value;
@@ -2384,6 +2401,7 @@
             $("control-label").value = control.label;
             $("control-key").value = control.key || "";
             $("control-entity").value = control.entity || "";
+            $("control-mode").value = control.mode || "";
             $("control-size").value = control.type === "slider" ? 1 : control.size || 1;
             if (has(["slider", "knob"], control.type)) {
               $("control-min").value = control.min;
@@ -2393,6 +2411,7 @@
           }
           // Shown when the server has Home Assistant, or this control already names an entity.
           $("entity-field").hidden = !(homeEnabled || $("control-entity").value);
+          showMode();
           $("form-error").hidden = true;
           modalOpen = true;
           overlay.hidden = false;
@@ -2417,7 +2436,19 @@
           each($("range-fields").querySelectorAll("input"), function (field) {
             field.disabled = !ranged;
           });
+          showMode();
         };
+        // Mode is for a switch or button on a climate.* entity (an air conditioner).
+        function climateChosen() {
+          return (
+            has(["button", "switch"], $("control-type").value) &&
+            climateEntity($("control-entity").value.trim().toLowerCase())
+          );
+        }
+        function showMode() {
+          $("mode-field").hidden = !climateChosen();
+        }
+        $("control-entity").oninput = showMode;
         each(document.querySelectorAll(".stepper"), function (stepper) {
           var input = stepper.querySelector("input");
           each(stepper.querySelectorAll("button"), function (button) {
@@ -2480,6 +2511,7 @@
           };
           control.size = type === "slider" ? 2 : size;
           if (entity) control.entity = entity;
+          if ($("control-mode").value && climateChosen()) control.mode = $("control-mode").value;
           if (type === "button") {
             if (key) control.key = key;
           } else if (type === "switch") {

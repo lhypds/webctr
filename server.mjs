@@ -8,9 +8,13 @@ const label = (value) => typeof value === 'string' && value.length > 0 && value.
 // A Home Assistant entity id: domain.object_id, e.g. light.living_room.
 export const validEntity = (value) => typeof value === 'string' && value.length <= 120 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
 
+// The HVAC mode a climate control turns the device on in.
+export const HVAC_MODES = ['heat', 'cool', 'dry', 'fan_only', 'heat_cool', 'auto'];
+
 export function validEvent(event) {
   if (!event || typeof event !== 'object') return false;
   if (event.entity !== undefined && !(['button', 'slider', 'knob', 'switch'].includes(event.type) && validEntity(event.entity))) return false;
+  if (event.mode !== undefined && !(['button', 'switch'].includes(event.type) && event.entity?.startsWith('climate.') && HVAC_MODES.includes(event.mode))) return false;
   switch (event.type) {
     case 'text': return typeof event.text === 'string' && event.text.length > 0 && event.text.length <= 8192;
     case 'key': return label(event.key);
@@ -97,6 +101,11 @@ export function homeCall(event) {
   if (!validEntity(entity)) return null;
   const domain = entity.split('.')[0];
   const call = (service, data = {}, serviceDomain = domain) => ({ domain: serviceDomain, service, data: { entity_id: entity, ...data } });
+  // A climate control with a mode sets it: plain turn_on may restore the wrong
+  // mode (SwitchBot IR air conditioners come back on in fan_only).
+  if (domain === 'climate' && event.mode && (event.type === 'button' || (event.type === 'switch' && event.value))) {
+    return call('set_hvac_mode', { hvac_mode: event.mode });
+  }
   if (event.type === 'switch') {
     if (domain === 'cover') return call(event.value ? 'open_cover' : 'close_cover');
     if (domain === 'lock') return call(event.value ? 'lock' : 'unlock');

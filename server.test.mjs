@@ -262,3 +262,16 @@ test('entity controls call Home Assistant with the token; failures are reported'
   const plain = eventHandler({ target, log: () => { } });
   await assert.rejects(plain({ type: 'switch', id: 'a', label: 'AC', value: true, entity: 'climate.ac' }), /HA_URL/);
 });
+
+test('climate controls with a mode set it instead of plain turn_on', () => {
+  const ac = (type, value, mode) => homeCall({ type, id: 'i', label: 'AC', entity: 'climate.ac', value, mode });
+  assert.deepEqual(ac('switch', true, 'heat'), { domain: 'climate', service: 'set_hvac_mode', data: { entity_id: 'climate.ac', hvac_mode: 'heat' } });
+  assert.equal(ac('switch', false, 'heat').service, 'turn_off');
+  assert.equal(ac('switch', true).service, 'turn_on');
+  assert.equal(ac('button', undefined, 'cool').data.hvac_mode, 'cool');
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'climate.ac', mode: 'heat' }), true);
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'climate.ac', mode: 'warm' }), false);
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'light.desk', mode: 'heat' }), false);
+  assert.equal(validEvent({ type: 'knob', id: 'a', label: 'A', value: 20, entity: 'climate.ac', mode: 'heat' }), false);
+  assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, mode: 'heat' }), false);
+});
