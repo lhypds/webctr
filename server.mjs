@@ -239,6 +239,26 @@ export function eventHandler(options = {}) {
   };
 }
 
+// Whether the input device answers at all: any HTTP reply counts, only a
+// network error or timeout does not. Pob gets a tiny frame so the check is cheap.
+export async function reachable(target) {
+  if (!target.url) return true;
+  const url = new URL(target.url);
+  if (target.mode === 'pob') {
+    url.search = '';
+    url.searchParams.set('format', 'jpeg');
+    url.searchParams.set('q', '10');
+    url.searchParams.set('w', '8');
+  }
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+    await response.body?.cancel();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createServer({ target = inputTarget(), home = null, onEvent = eventHandler({ target, home }) } = {}) {
   return http.createServer(async (req, res) => {
     const reply = (code, body, type = 'application/json; charset=utf-8') => {
@@ -256,7 +276,7 @@ export function createServer({ target = inputTarget(), home = null, onEvent = ev
         return reply(200, await readFile(html, 'utf8'), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && path === '/api/status') {
-        return reply(200, { ok: true, mode: target.mode, id: targetId(target), view: target.mode === 'pob', home: !!home });
+        return reply(200, { ok: true, mode: target.mode, id: targetId(target), reachable: await reachable(target), view: target.mode === 'pob', home: !!home });
       }
       if (req.method === 'GET' && path === '/api/view') {
         // Pob answers a GET on its instance address with the current frame.

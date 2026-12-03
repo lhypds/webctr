@@ -118,6 +118,27 @@
         background: #1fa84f;
         vertical-align: 0;
       }
+      .toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        -webkit-transform: translateX(-50%);
+        transform: translateX(-50%);
+        background: #1e1e1e;
+        color: #fff;
+        padding: 8px 18px;
+        font-size: 12px;
+        white-space: nowrap;
+        z-index: 9999;
+        pointer-events: none;
+        opacity: 0.88;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .status.ok.unreachable:after {
+        background: #9a9a9a;
+      }
       .launchers {
         display: grid;
         grid-auto-flow: column;
@@ -205,6 +226,9 @@
         margin-right: 8px;
         font-size: 12px;
         color: #111;
+      }
+      .control-name output {
+        margin-right: 0;
       }
       .remove,
       .edit {
@@ -695,8 +719,8 @@
       .switch {
         position: relative;
         flex: none;
-        width: 72px;
-        height: 36px;
+        width: 56px;
+        height: 28px;
         min-height: 0;
         padding: 0;
         border: 1px solid #111;
@@ -704,10 +728,10 @@
       }
       .switch-thumb {
         position: absolute;
-        top: 3px;
-        left: 3px;
-        width: 28px;
-        height: 28px;
+        top: 2px;
+        left: 2px;
+        width: 22px;
+        height: 22px;
         background: #111;
         -webkit-transition: left 0.12s;
         transition: left 0.12s;
@@ -722,7 +746,7 @@
         background: #111;
       }
       .switch.on .switch-thumb {
-        left: 39px;
+        left: 30px;
         background: #fff;
       }
       @media (hover: hover) {
@@ -937,6 +961,7 @@
     </style>
   </head>
   <body>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <main id="home">
       <header>
         <h1>webctr</h1>
@@ -1161,7 +1186,19 @@
         var queue = [],
           sending = false,
           failed = false;
-        var deviceId = "";
+        var deviceId = "",
+          reachable = true,
+          toastTimer;
+        // A short message at the bottom, the same as liveboard's toast.
+        function showToast(text) {
+          var toast = $("toast");
+          toast.textContent = text;
+          toast.hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            toast.hidden = true;
+          }, 3000);
+        }
         function setStatus(text, error) {
           status.textContent = text;
           toggleClass(status, "error", !!error);
@@ -1235,7 +1272,9 @@
         function setConnected() {
           setStatus(deviceId || "connected");
           toggleClass(status, "ok", true);
-          status.title = "Connected";
+          // Gray dot: webctr is up but the device (e.g. Pob) does not answer.
+          toggleClass(status, "unreachable", !reachable);
+          status.title = reachable ? "Connected" : "Cannot reach " + (deviceId || "the device");
         }
         function flush() {
           if (sending || !queue.length) return;
@@ -1243,8 +1282,10 @@
           request("POST", API, queue.shift(), 6000, function (ok) {
             sending = false;
             failed = !ok;
-            if (ok) setConnected();
-            else {
+            if (ok) {
+              reachable = true; // It just took an event.
+              setConnected();
+            } else {
               queue = []; // Never replay stale clicks or keystrokes after reconnecting.
               setStatus("not delivered · try again", true);
             }
@@ -1270,12 +1311,18 @@
               if (!sending && !failed) setStatus("backend offline", true);
             } else {
               deviceId = data.id || data.mode || "";
+              reachable = data.reachable !== false;
               if (!failed) setConnected();
             }
           });
         }
         checkConnection();
         window.addEventListener("online", checkConnection);
+        // Recheck now and then, so the dot follows the device going away or
+        // coming back without a reload.
+        setInterval(function () {
+          if (!document.hidden && !sending) checkConnection();
+        }, 10000);
 
         // Old Safari uses keyCode and legacy names for several navigation keys.
         function keyName(event) {
@@ -1325,14 +1372,20 @@
           (id === "keyboard" ? $("keyboard-input") : id === "view" ? $("screen-box") : $("touchpad")).focus();
           if (id === "view") startView();
         }
+        // While the device does not answer (gray dot), a mode would only
+        // drop its input: say so instead of opening it.
+        function openIfReachable(id, button) {
+          if (!reachable) showToast("Unreachable");
+          else openMode(id, button);
+        }
         $("open-keyboard").onclick = function () {
-          openMode("keyboard", $("open-keyboard"));
+          openIfReachable("keyboard", $("open-keyboard"));
         };
         $("open-touchpad").onclick = function () {
-          openMode("touch", $("open-touchpad"));
+          openIfReachable("touch", $("open-touchpad"));
         };
         $("open-view").onclick = function () {
-          openMode("view", $("open-view"));
+          openIfReachable("view", $("open-view"));
         };
 
         // View: fetch the next frame as soon as the last one has loaded, sized
@@ -1905,6 +1958,35 @@
             if (knob) knob.style.width = knob.style.height = diameter + "px";
           });
         }
+        // Where a new control of this width goes in the list: the first gap at
+        // a row's end that it fits (left where a wider card wrapped), so it
+        // lands as high and as far left as it can; otherwise at the end.
+        function insertIndex(size) {
+          var width = $("custom").clientWidth,
+            columns,
+            column = 0,
+            index = controls.length;
+          if ($("custom").hidden || !width) return index;
+          columns = Math.max(2, Math.floor((width + GAP) / (MIN_SQUARE + GAP)));
+          size = Math.min(columns, size);
+          each($("controls").children, function (cell) {
+            var span, id, i;
+            if (cell.hidden || index < controls.length) return;
+            span = Math.min(columns, Number(cell.getAttribute("data-size")) || 1);
+            if (column + span > columns) {
+              id = cell.getAttribute("data-id");
+              for (i = 0; id !== null && i < controls.length; i++) {
+                if (controls[i].id === id) {
+                  if (columns - column >= size) index = i;
+                  break;
+                }
+              }
+              column = 0;
+            }
+            column += span;
+          });
+          return index;
+        }
         window.addEventListener("resize", layoutControls, false);
         window.addEventListener("orientationchange", layoutControls, false);
         function render() {
@@ -1925,7 +2007,8 @@
             top.className = "control-top";
             var name = document.createElement("span");
             name.className = "control-name";
-            name.textContent = control.label;
+            // A button already shows its label in the middle; no title over it.
+            if (control.type !== "button") name.textContent = control.label;
             var remove = document.createElement("button");
             remove.type = "button";
             remove.className = "remove";
@@ -1962,8 +2045,7 @@
               };
               body.appendChild(button);
             } else if (control.type === "switch") {
-              var state = document.createElement("output"),
-                toggle = document.createElement("button"),
+              var toggle = document.createElement("button"),
                 thumb = document.createElement("span");
               toggle.type = "button";
               toggle.className = "switch";
@@ -1973,7 +2055,6 @@
               thumb.setAttribute("aria-hidden", "true");
               toggle.appendChild(thumb);
               function showSwitch() {
-                state.textContent = control.value ? "On" : "Off";
                 toggleClass(toggle, "on", control.value);
                 toggle.setAttribute("aria-checked", String(control.value));
               }
@@ -1985,7 +2066,6 @@
                 save();
               };
               body.appendChild(toggle);
-              top.appendChild(state);
             } else {
               var output = document.createElement("output");
               output.textContent = control.value;
@@ -2028,9 +2108,39 @@
               }
               update(control.value, false);
               if (control.type === "slider") {
-                widget.oninput = widget.onchange = function () {
-                  update(Number(widget.value));
+                // Dragging only moves the slider and its number; the value is
+                // sent once, when the slide ends (change fires on release).
+                // Old iOS Safari can fire change mid-drag, so while a finger
+                // is down only lifting it sends.
+                var sent = control.value,
+                  touching = false;
+                function commit() {
+                  update(Number(widget.value), false);
+                  if (control.value === sent) return;
+                  sent = control.value;
+                  emitControl(control);
+                  save();
+                }
+                widget.oninput = function () {
+                  update(Number(widget.value), false);
                 };
+                widget.onchange = function () {
+                  if (!touching) commit();
+                };
+                widget.addEventListener(
+                  "touchstart",
+                  function () {
+                    touching = true;
+                  },
+                  false
+                );
+                function release() {
+                  touching = false;
+                  commit();
+                }
+                widget.addEventListener("touchend", release, false);
+                widget.addEventListener("touchcancel", release, false);
+                widget.addEventListener("mouseup", commit, false);
               } else {
                 var drag;
                 bindContacts(
@@ -2061,7 +2171,9 @@
                 };
               }
               body.appendChild(widget);
-              top.appendChild(output);
+              // Sliders and knobs read "Temperature: 24" in their title.
+              name.textContent = control.label + ": ";
+              name.appendChild(output);
             }
             top.appendChild(edit);
             top.appendChild(remove);
@@ -2522,7 +2634,7 @@
             control.value = previous && previous.type === type ? snap(control, previous.value) : min;
           }
           if (previous) controls[controls.indexOf(previous)] = control;
-          else controls.push(control);
+          else controls.splice(insertIndex(controlSize(control)), 0, control);
           save();
           render();
           closeDialog();

@@ -141,7 +141,10 @@ test('pico-hid receives keyboard, mouse and integer scroll commands through the 
   const post = event => fetch(base + '/api/events', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event),
   });
-  assert.equal((await (await fetch(base + '/api/status')).json()).mode, 'pico-hid');
+  const status = await (await fetch(base + '/api/status')).json();
+  assert.equal(status.mode, 'pico-hid');
+  assert.equal(status.reachable, true);
+  received.length = 0; // The status check's own probe.
   for (const event of [
     { type: 'text', text: 'Hello & world! ' },
     { type: 'key', key: 'META+ArrowLeft' },
@@ -183,7 +186,8 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', view: true, home: false });
+  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', reachable: true, view: true, home: false });
+  asked.length = 0; // The status check's own tiny probe frame.
   const frame = await fetch(base + '/api/view?w=800&t=1');
   assert.equal(frame.status, 200);
   assert.equal(frame.headers.get('content-type'), 'image/jpeg');
@@ -195,7 +199,11 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => plain.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => plain.close(resolve)));
   const other = `http://127.0.0.1:${plain.address().port}`;
-  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', view: false, home: false });
+  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', reachable: true, view: false, home: false });
+  const gone = createServer({ target: { mode: 'pob', url: 'http://127.0.0.1:9/pb-gone' }, onEvent: () => { } });
+  await new Promise(resolve => gone.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => gone.close(resolve)));
+  assert.equal((await (await fetch(`http://127.0.0.1:${gone.address().port}/api/status`)).json()).reachable, false);
   assert.equal(targetId({ mode: 'pico-hid', url: 'http://ph-desk.local/' }), 'ph-desk');
   assert.equal(targetId({ mode: 'pob', url: 'http://192.168.1.4:8033/' }), 'pob');
   assert.equal((await fetch(other + '/api/view')).status, 404);
