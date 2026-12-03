@@ -233,6 +233,12 @@ test('entity controls call Home Assistant with the token; failures are reported'
   ha.on('request', async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
+    if (req.method === 'GET') {
+      // The AC is off; history holds heat, then a fan_only fallback right after off.
+      const states = ['heat', 'off', 'fan_only', 'off'].map((state) => ({ state }));
+      res.end(JSON.stringify(req.url.startsWith('/api/states/') ? { state: 'off' } : [states]));
+      return;
+    }
     received.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body) });
     res.writeHead(status);
     res.end('[]');
@@ -253,7 +259,7 @@ test('entity controls call Home Assistant with the token; failures are reported'
   assert.equal((await post({ type: 'knob', id: 'b', label: 'Temp', value: 23, entity: 'climate.ac' })).status, 200);
   assert.equal((await post({ type: 'slider', id: 'c', label: 'Plain', value: 3 })).status, 200);
   assert.deepEqual(received, [
-    { url: '/api/services/climate/turn_on', auth: 'Bearer secret', body: { entity_id: 'climate.ac' } },
+    { url: '/api/services/climate/set_hvac_mode', auth: 'Bearer secret', body: { entity_id: 'climate.ac', hvac_mode: 'heat' } },
     { url: '/api/services/climate/set_temperature', auth: 'Bearer secret', body: { entity_id: 'climate.ac', temperature: 23 } },
   ]);
   assert.equal((await post({ type: 'slider', id: 'd', label: 'S', value: 3, entity: 'sensor.temp' })).status, 502);

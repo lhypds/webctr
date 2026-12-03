@@ -653,8 +653,9 @@
         margin: 6px;
         border-color: #111;
       }
-      /* With controls added, the mode buttons join the controls as squares;
-         layoutControls() sets each size. */
+      /* Once the script runs, the mode buttons move into the controls grid
+         as squares; layoutControls() sets each size. The row above is only
+         the no-script fallback. */
       main.wide .launchers {
         display: none;
       }
@@ -1907,18 +1908,14 @@
         window.addEventListener("resize", layoutControls, false);
         window.addEventListener("orientationchange", layoutControls, false);
         function render() {
-          var container = $("controls"),
-            nav = document.querySelector(".launchers");
-          each(launchers, function (button) {
-            nav.appendChild(button);
-          });
+          var container = $("controls");
           while (container.firstChild) container.removeChild(container.firstChild);
-          $("custom").hidden = !controls.length;
-          toggleClass($("home"), "wide", controls.length > 0);
-          if (controls.length)
-            each(launchers, function (button) {
-              container.appendChild(button);
-            });
+          // The mode buttons always lead the grid of squares, controls or not.
+          $("custom").hidden = false;
+          toggleClass($("home"), "wide", true);
+          each(launchers, function (button) {
+            container.appendChild(button);
+          });
           each(controls, function (control) {
             var card = document.createElement("article");
             card.className = "control";

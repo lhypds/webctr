@@ -151,6 +151,50 @@ async function callHome(home, { domain, service, data }) {
   if (!response.ok) throw new Error(`Home Assistant returned ${response.status} for ${domain}.${service}`);
 }
 
+async function getHome(home, path) {
+  const response = await fetch(`${home.url}${path}`, {
+    headers: { Authorization: `Bearer ${home.token}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`Home Assistant returned ${response.status} for ${path.split('?')[0]}`);
+  return response.json();
+}
+
+// The climate entity's current state, and the last HVAC mode it ran in, from
+// Home Assistant's history (kept 10 days by default). Null when unknown.
+export async function climateModes(home, entity) {
+  const now = await getHome(home, `/api/states/${entity}`).then((s) => s.state, () => null);
+  if (HVAC_MODES.includes(now)) return { now, last: now };
+  // Without end_time, Home Assistant returns only the day after the start.
+  const since = new Date(Date.now() - 30 * 864e5).toISOString(), until = new Date().toISOString();
+  const history = await getHome(home, `/api/history/period/${since}?end_time=${until}&filter_entity_id=${entity}&minimal_response&no_attributes`)
+    .then((h) => (Array.isArray(h?.[0]) ? h[0] : []), () => []);
+  // A fan_only straight after off is the integration's turn_on fallback, not a
+  // mode anyone chose, so it does not count.
+  const states = history.map((s) => s.state);
+  let last = null;
+  for (let i = states.length - 1; i >= 0 && !last; i--) {
+    if (HVAC_MODES.includes(states[i]) && !(states[i] === 'fan_only' && states[i - 1] === 'off')) last = states[i];
+  }
+  return { now, last };
+}
+
+// A climate switch or button without its own mode turns the device on in the
+// mode it last ran in, not in whatever the integration's turn_on falls back to.
+async function withClimateMode(home, event) {
+  if (!event.entity.startsWith('climate.') || event.mode) return event;
+  if (event.type === 'switch' && event.value) {
+    const { last } = await climateModes(home, event.entity);
+    return last ? { ...event, mode: last } : event;
+  }
+  if (event.type === 'button') {
+    const { now, last } = await climateModes(home, event.entity);
+    if (HVAC_MODES.includes(now)) return { ...event, type: 'switch', value: false };
+    return last ? { ...event, mode: last } : event;
+  }
+  return event;
+}
+
 // Replace this handler to connect buttons, sliders, knobs and switches to your own app.
 export function eventHandler(options = {}) {
   const target = options.target || inputTarget(options);
@@ -160,7 +204,7 @@ export function eventHandler(options = {}) {
   return async (event) => {
     if (event.entity) {
       if (!home) throw new Error('This control names an entity, but HA_URL is not set.');
-      const call = homeCall(event);
+      const call = homeCall(await withClimateMode(home, event));
       if (!call) throw new Error(`No ${event.type} action for ${event.entity}.`);
       await callHome(home, call);
     }
