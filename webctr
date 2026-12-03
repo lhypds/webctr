@@ -1,0 +1,77 @@
+#!/bin/bash
+# webctr command: start, stop or restart the PM2 process, or change settings in .env.
+set -euo pipefail
+
+# Resolve the real script location, even when called through a symlink on PATH.
+SOURCE="$0"
+while [[ -L "$SOURCE" ]]; do
+  DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" == /* ]] || SOURCE="$DIR/$SOURCE"
+done
+ROOT="$(cd "$(dirname "$SOURCE")" && pwd)"
+ENV_FILE="$ROOT/.env"
+
+usage() {
+  cat <<'EOF'
+Usage: webctr <command>
+
+  start               Start (or restart) webctr under PM2
+  stop                Stop the webctr PM2 process
+  restart             Restart webctr, applying the current .env
+  set KEY=VALUE       Save a setting in .env (KEY is case-insensitive)
+                      Keys: INPUT_URL, HOST, PORT
+                      e.g. webctr set input_url=http://127.0.0.1:8033/pb-xxxx
+                           webctr set INPUT_URL=        (logging only)
+EOF
+}
+
+set_value() {
+  local arg="$*" key value
+  if [[ "$arg" == *=* ]]; then
+    key="${arg%%=*}"; value="${arg#*=}"
+  elif [[ $# -eq 2 ]]; then
+    key="$1"; value="$2"
+  else
+    usage >&2; exit 1
+  fi
+  key="$(printf '%s' "$key" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
+  value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
+
+  case "$key" in
+    INPUT_URL)
+      WEBCTR_VALUE="$value" node --input-type=module -e "
+        import { detectInputTarget } from '$ROOT/server.mjs';
+        try { detectInputTarget(process.env.WEBCTR_VALUE); }
+        catch (error) { console.error('Invalid INPUT_URL: ' + error.message); process.exit(1); }" ;;
+    PORT)
+      [[ "$value" =~ ^[0-9]+$ ]] && (( value >= 1 && value <= 65535 )) \
+        || { echo "PORT must be a number from 1 to 65535." >&2; exit 1; } ;;
+    HOST)
+      [[ -n "$value" && "$value" != *[[:space:]]* ]] || { echo "HOST must not be empty." >&2; exit 1; } ;;
+    *)
+      echo "Unknown setting: $key (use INPUT_URL, HOST or PORT)." >&2; exit 1 ;;
+  esac
+  [[ "$value" != *$'\n'* && "$value" != *'"'* && "$value" != *"'"* ]] \
+    || { echo "Value must not contain quotes or newlines." >&2; exit 1; }
+
+  [[ -e "$ENV_FILE" ]] || { [[ -e "$ROOT/.env.example" ]] && cp "$ROOT/.env.example" "$ENV_FILE" || touch "$ENV_FILE"; }
+  local tmp="$ENV_FILE.tmp.$$"
+  WEBCTR_KEY="$key" WEBCTR_VALUE="$value" awk '
+    BEGIN { key = ENVIRON["WEBCTR_KEY"]; line = key "=" ENVIRON["WEBCTR_VALUE"] }
+    $0 ~ "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*=" { if (!done) print line; done = 1; next }
+    { print }
+    END { if (!done) print line }
+  ' "$ENV_FILE" > "$tmp"
+  mv "$tmp" "$ENV_FILE"
+  echo "Saved $key=$value in .env. Run 'webctr restart' to apply."
+}
+
+case "${1:-}" in
+  start)   "$ROOT/start.sh" ;;
+  stop)    "$ROOT/stop.sh" ;;
+  restart) "$ROOT/restart.sh" ;;
+  set)     shift; [[ $# -ge 1 ]] || { usage >&2; exit 1; }; set_value "$@" ;;
+  -h|--help|help|"") usage ;;
+  *) echo "Unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac

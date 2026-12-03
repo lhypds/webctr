@@ -15,6 +15,7 @@ export function validEvent(event) {
     case 'click': return ['left', 'right'].includes(event.button);
     case 'button': return label(event.id) && label(event.label) && (event.key === undefined || label(event.key));
     case 'slider': case 'knob': return label(event.id) && label(event.label) && number(event.value);
+    case 'switch': return label(event.id) && label(event.label) && typeof event.value === 'boolean';
     default: return false;
   }
 }
@@ -60,6 +61,14 @@ export function inputTarget({
   return { mode: backend, url };
 }
 
+// The device's id as its address names it, e.g. pb-a703 or ph-desk; else the mode.
+export function targetId(target) {
+  if (!target.url) return target.mode;
+  const url = new URL(target.url);
+  const match = (url.hostname + url.pathname).match(/(?:^|[^a-z0-9])((?:pb|ph)-[a-z0-9]+)/i);
+  return match ? match[1].toLowerCase() : target.mode;
+}
+
 export function detectInputTarget(inputUrl) {
   if (!inputUrl) return { mode: 'events', url: '' };
   const url = new URL(inputUrl);
@@ -73,7 +82,7 @@ export function detectInputTarget(inputUrl) {
   return { mode: pob ? 'pob' : 'pico-hid', url: url.href };
 }
 
-// Replace this handler to connect buttons, sliders and knobs to your own app.
+// Replace this handler to connect buttons, sliders, knobs and switches to your own app.
 export function eventHandler(options = {}) {
   const target = options.target || inputTarget(options);
   const log = options.log || console.log;
@@ -117,17 +126,37 @@ export function createServer({ target = inputTarget(), onEvent = eventHandler({ 
         'Content-Type': type,
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
+    const path = req.url?.split('?')[0];
     try {
-      const path = req.url?.split('?')[0];
       if (req.method === 'GET' && (path === '/' || path === '/webctr.html')) {
         return reply(200, await readFile(html, 'utf8'), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && path === '/api/status') {
-        return reply(200, { ok: true, mode: target.mode });
+        return reply(200, { ok: true, mode: target.mode, id: targetId(target), view: target.mode === 'pob' });
+      }
+      if (req.method === 'GET' && path === '/api/view') {
+        // Pob answers a GET on its instance address with the current frame.
+        if (target.mode !== 'pob') return reply(404, { error: 'View needs the Pob backend' });
+        const asked = Number(new URL(req.url, 'http://x').searchParams.get('w'));
+        const url = new URL(target.url);
+        url.search = '';
+        url.searchParams.set('format', 'jpeg');
+        url.searchParams.set('q', '60');
+        if (Number.isFinite(asked) && asked > 0) url.searchParams.set('w', String(Math.min(Math.round(asked), 2560)));
+        const upstream = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!upstream.ok) return reply(502, { error: `pob returned ${upstream.status}` });
+        const frame = Buffer.from(await upstream.arrayBuffer());
+        res.writeHead(200, {
+          'Content-Type': upstream.headers.get('content-type') || 'image/jpeg',
+          'Content-Length': frame.length,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end(frame);
       }
       if (req.method !== 'POST' || path !== '/api/events') return reply(404, { error: 'Not found' });
       // No cross-origin control or HTML-form POSTs. Bind to loopback by default.
@@ -154,7 +183,7 @@ export function createServer({ target = inputTarget(), onEvent = eventHandler({ 
       reply(200, { ok: true });
     } catch (error) {
       console.error(error.message);
-      if (!res.headersSent) reply(502, { error: 'Could not deliver event' });
+      if (!res.headersSent) reply(502, { error: path === '/api/view' ? 'Could not fetch view' : 'Could not deliver event' });
       else res.end();
     }
   });

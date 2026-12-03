@@ -13,6 +13,13 @@ Requires Node.js 22+. Run `npm start` and open <http://127.0.0.1:3000>. No insta
 - `./stop.sh` stops only that PM2 process and retains its entry. Repeated stops are safe.
 - `./restart.sh` starts or restarts it using the current shell environment. It does not pull code, install packages, or build anything.
 
+#### `webctr` command
+
+Run `./install.sh` to put a `webctr` command on your PATH. It is a symlink to this checkout, in `/usr/local/bin` if writable, otherwise `~/.local/bin`; set `BIN_DIR` to choose another directory. `./uninstall.sh` removes only that symlink.
+
+- `webctr start`, `webctr stop` and `webctr restart` run the scripts above.
+- `webctr set input_url=http://127.0.0.1:8033/pb-xxxx` saves a setting in `.env`. The key is case-insensitive, and `INPUT_URL`, `HOST` and `PORT` are accepted. The URL is checked the same way the server checks it, and `webctr set INPUT_URL=` switches back to logging only. Run `webctr restart` afterwards to apply the change.
+
 These scripts work from any working directory. PM2 manages the process, automatic crash restarts, and logs; no app-managed PID files are used. View output with `pm2 logs webctr` and status with `pm2 status webctr`. Configuration is in [ecosystem.config.cjs](ecosystem.config.cjs).
 
 Set `INPUT_URL` in the local git-ignored `.env`, then run `./restart.sh`. A URL containing `pb-` in its hostname or path selects Pob; `ph-` selects pico-hid. Detection requires no network requests and preserves the supplied command URL. URLs containing both markers or neither are rejected. Empty `INPUT_URL` disables forwarding. Examples are in [.env.example](.env.example). Explicit shell settings take priority. Use `PM2_NAME` consistently for a custom process name. Direct `npm start` uses shell settings only.
@@ -30,12 +37,13 @@ To restrict PM2 to this computer, use `HOST=127.0.0.1 ./restart.sh`. Direct `npm
 The frontend includes older iPad/Safari fallbacks: ES5 JavaScript, XMLHttpRequest, touch events, a custom modal, and a layout that does not require CSS Grid, CSS variables, or flex gaps. These fallbacks are checked in automated/browser simulations; real-device testing is still needed for a specific old iOS version. If updating an already-open iPad page, reload it to replace the old script.
 
 - **Keyboard:** shows one large latest character in the middle, with recent typed text in gray above it. Tap the panel to focus the native keyboard. Special keys use Pob-style symbols such as Backspace `⌫`, Return `⏎`, Tab `⇥`, or arrows; display icons are never sent as text. All typed/pasted text is forwarded, and IME input stays intact until committed. The gray text is a local preview capped at 512 characters, not a synchronized remote document. Supports mobile keyboards, hardware shortcuts, and special keys. Back returns home.
+- **View:** shows the controlled screen, refreshed up to about 10 times a second while the view is open. It uses Pob's view API (a GET on the Pob instance address, as a JPEG sized to the phone), proxied through `GET /api/view?w=<px>`. The View button appears only when the backend is Pob.
 - **Touchpad:** drag to move, tap to left-click, long-press (hold one finger still for 0.5 s, then lift) or two-finger tap to right-click, two-finger drag or mouse wheel to scroll. Dedicated left/right click buttons are also available. Arrow keys move the pointer; Enter/Space clicks when the pad is focused.
-- **Add control:** add a button, slider, or knob. Buttons can send an optional key/shortcut (e.g. `Space`, `Enter`, `CTRL+c`). Drag knobs up/down or use arrow keys. Controls and values persist in local browser storage; × removes them. Saved values are not automatically sent when the page loads.
+- **Add control:** add a button, slider, knob, or switch. Buttons can send an optional key/shortcut (e.g. `Space`, `Enter`, `CTRL+c`). Drag knobs up/down or use arrow keys. Tap a switch to turn it on or off; it sends `true` or `false`. Once a control exists, the page spans the screen as a grid of squares the size of the Keyboard button, with the mode buttons first. Buttons, knobs and switches take a size from 1 to 4 squares wide (default 1, a square); sliders are always 2. Controls and values persist in local browser storage; × removes them. Saved values are not automatically sent when the page loads.
 
 ## Backend
 
-The frontend sends JSON to `POST /api/events`. By default the server **logs events only**; it does not inject OS input. Customize `eventHandler()` in [server.mjs](server.mjs) to connect your application. Sliders/knobs produce numeric values without assuming what they control.
+The frontend sends JSON to `POST /api/events`. By default the server **logs events only**; it does not inject OS input. Customize `eventHandler()` in [server.mjs](server.mjs) to connect your application. Sliders/knobs produce numeric values and switches produce `true`/`false`, without assuming what they control.
 
 Event shapes:
 
@@ -48,6 +56,7 @@ Event shapes:
 | `click`          | `button`: `left` or `right`           |
 | `button`         | `id`, `label`, optional `key`         |
 | `slider`, `knob` | `id`, `label`, `value`                |
+| `switch`         | `id`, `label`, `value` (boolean)      |
 
 Events are sent sequentially. Pending motion/value changes are coalesced, and failed events are not retried to avoid duplicate input. Connection/delivery errors appear on the home screen.
 

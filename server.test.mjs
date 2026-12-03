@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget } from './server.mjs';
+import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget, targetId } from './server.mjs';
 
 test('detects INPUT_URL from pb-/ph- without contacting the destination', () => {
   assert.deepEqual(detectInputTarget(''), { mode: 'events', url: '' });
@@ -40,11 +40,13 @@ test('validates each supported event and rejects invalid input', () => {
     { type: 'button', id: 'one', label: 'Play', key: 'Space' },
     { type: 'slider', id: 'two', label: 'Level', value: 10 },
     { type: 'knob', id: 'three', label: 'Pan', value: -0.5 },
+    { type: 'switch', id: 'four', label: 'Mute', value: true },
   ]) assert.equal(validEvent(event), true, JSON.stringify(event));
   for (const event of [null, {}, [], { type: 'unknown' }, { type: 'text', text: '' },
     { type: 'text', text: 'x'.repeat(8193) }, { type: 'key', key: 12 },
     { type: 'move', x: Infinity, y: 0 }, { type: 'click', button: 'middle' },
     { type: 'knob', id: 'a', label: 'A', value: '10' },
+    { type: 'switch', id: 'a', label: 'A', value: 1 },
   ]) assert.equal(validEvent(event), false);
 });
 
@@ -163,4 +165,38 @@ test('pico-hid receives keyboard, mouse and integer scroll commands through the 
   assert.equal(received.length, count);
   upstreamFailure = true;
   assert.equal((await post({ type: 'key', key: 'Enter' })).status, 502);
+});
+
+test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backend', async (t) => {
+  const asked = [];
+  const pob = createServer({ target: { mode: 'events', url: '' }, onEvent: () => { } });
+  pob.removeAllListeners('request');
+  pob.on('request', (req, res) => {
+    asked.push({ method: req.method, url: req.url });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  });
+  await new Promise(resolve => pob.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => pob.close(resolve)));
+  const target = { mode: 'pob', url: `http://127.0.0.1:${pob.address().port}/pb-a703` };
+  const server = createServer({ target, onEvent: () => { } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', view: true });
+  const frame = await fetch(base + '/api/view?w=800&t=1');
+  assert.equal(frame.status, 200);
+  assert.equal(frame.headers.get('content-type'), 'image/jpeg');
+  assert.equal(frame.headers.get('cache-control'), 'no-store');
+  assert.deepEqual([...new Uint8Array(await frame.arrayBuffer())], [0xff, 0xd8, 0xff, 0xd9]);
+  assert.deepEqual(asked, [{ method: 'GET', url: '/pb-a703?format=jpeg&q=60&w=800' }]);
+
+  const plain = createServer({ target: { mode: 'events', url: '' }, onEvent: () => { } });
+  await new Promise(resolve => plain.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => plain.close(resolve)));
+  const other = `http://127.0.0.1:${plain.address().port}`;
+  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', view: false });
+  assert.equal(targetId({ mode: 'pico-hid', url: 'http://ph-desk.local/' }), 'ph-desk');
+  assert.equal(targetId({ mode: 'pob', url: 'http://192.168.1.4:8033/' }), 'pob');
+  assert.equal((await fetch(other + '/api/view')).status, 404);
 });
