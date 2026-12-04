@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const html = new URL('./webctr.html', import.meta.url);
+const html = new URL('./public/webctr.html', import.meta.url);
 const number = (value) => Number.isFinite(value) && Math.abs(value) <= 1e6;
 const label = (value) => typeof value === 'string' && value.length > 0 && value.length <= 120;
 // A Home Assistant entity id: domain.object_id, e.g. light.living_room.
@@ -259,6 +259,17 @@ export async function reachable(target) {
   }
 }
 
+const staticAssets = {
+  '/assets/icon.svg': ['public/assets/icon.svg', 'image/svg+xml'],
+  '/assets/favicon.svg': ['public/assets/favicon.svg', 'image/svg+xml'],
+  '/assets/icon-192.png': ['public/assets/icon-192.png', 'image/png'],
+  '/assets/icon-512.png': ['public/assets/icon-512.png', 'image/png'],
+  '/assets/apple-touch-icon.png': ['public/assets/apple-touch-icon.png', 'image/png'],
+  '/assets/favicon.png': ['public/assets/favicon.png', 'image/png'],
+  '/assets/favicon-32.png': ['public/assets/favicon-32.png', 'image/png'],
+  '/assets/manifest.webmanifest': ['public/assets/manifest.webmanifest', 'application/manifest+json'],
+};
+
 export function createServer({ target = inputTarget(), home = null, onEvent = eventHandler({ target, home }) } = {}) {
   return http.createServer(async (req, res) => {
     const reply = (code, body, type = 'application/json; charset=utf-8') => {
@@ -268,7 +279,7 @@ export function createServer({ target = inputTarget(), home = null, onEvent = ev
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       });
-      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+      res.end(typeof body === 'string' ? body : Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     const path = req.url?.split('?')[0];
     try {
@@ -297,6 +308,17 @@ export function createServer({ target = inputTarget(), home = null, onEvent = ev
           'X-Content-Type-Options': 'nosniff',
         });
         return res.end(frame);
+      }
+      if (['GET', 'HEAD'].includes(req.method) && staticAssets[path]) {
+        const [file, type] = staticAssets[path];
+        const body = await readFile(new URL(`./${file}`, import.meta.url));
+        res.writeHead(200, {
+          'Content-Type': type,
+          'Content-Length': body.length,
+          'Cache-Control': 'public, max-age=86400',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end(req.method === 'HEAD' ? undefined : body);
       }
       if (req.method !== 'POST' || path !== '/api/events') return reply(404, { error: 'Not found' });
       // No cross-origin control or HTML-form POSTs. Bind to loopback by default.

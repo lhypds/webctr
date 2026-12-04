@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Script, runInNewContext } from 'node:vm';
 
-const html = await readFile(new URL('./webctr.html', import.meta.url), 'utf8');
+const html = await readFile(new URL('./public/webctr.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 test('frontend avoids syntax and APIs unavailable on old iPad Safari', () => {

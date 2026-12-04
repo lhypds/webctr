@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>webctr</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+    <link rel="manifest" href="/assets/manifest.webmanifest" />
     <style>
       :root {
         color-scheme: light;
@@ -1111,7 +1114,8 @@
               placeholder="e.g. light.living_room, climate.bedroom"
               autocapitalize="off"
               autocorrect="off"
-              spellcheck="false" /><span class="hint" style="margin: 0"
+              spellcheck="false"
+            /><span class="hint" style="margin: 0"
               >Switch: on/off. Button: toggle. Slider/knob: brightness %, temperature, volume…</span
             ></label
           >
@@ -1124,7 +1128,9 @@
               <option value="fan_only">Fan only</option>
               <option value="heat_cool">Heat/cool (auto)</option>
               <option value="auto">Auto</option></select
-            ><span class="hint" style="margin: 0">Switch turns the air conditioner on in this mode; a button sets it.</span></label
+            ><span class="hint" style="margin: 0"
+              >Switch turns the air conditioner on in this mode; a button sets it.</span
+            ></label
           >
           <div id="range-fields" class="numbers" hidden>
             <label
@@ -1141,18 +1147,17 @@
             >Size<span class="stepper"
               ><input id="control-size" type="number" value="1" min="1" max="4" step="1" required /><span class="stepper-buttons"
                 ><button type="button" class="step-up" data-step="1" aria-label="Increase size" tabindex="-1"></button
-                ><svg class="arrow-up" width="47" height="22" viewBox="0 0 47 22" aria-hidden="true"><polyline points="19.5,13 23.5,9 27.5,13" /></svg
+                ><svg class="arrow-up" width="47" height="22" viewBox="0 0 47 22" aria-hidden="true">
+                  <polyline points="19.5,13 23.5,9 27.5,13" /></svg
                 ><button type="button" class="step-down" data-step="-1" aria-label="Decrease size" tabindex="-1"></button
-                ><svg class="arrow-down" width="47" height="23" viewBox="0 0 47 23" aria-hidden="true"><polyline points="19.5,9.5 23.5,13.5 27.5,9.5" /></svg></span></span
-            ><span
-              class="hint"
-              style="margin: 0"
-              >1 is a square. 2 is twice as wide, and so on.</span
-            ></label
+                ><svg class="arrow-down" width="47" height="23" viewBox="0 0 47 23" aria-hidden="true">
+                  <polyline points="19.5,9.5 23.5,13.5 27.5,9.5" /></svg></span></span
+            ><span class="hint" style="margin: 0">1 is a square. 2 is twice as wide, and so on.</span></label
           >
           <p id="form-error" role="alert" hidden></p>
           <div class="actions">
-            <button id="cancel-add" type="button">Cancel</button><button id="submit-add" class="primary" type="submit">Add</button>
+            <button id="cancel-add" type="button">Cancel</button
+            ><button id="submit-add" class="primary" type="submit">Add</button>
           </div>
         </form>
       </section>
@@ -1885,22 +1890,23 @@
             has(["button", "slider", "knob", "switch"], c.type) &&
             (typeof c.size === "undefined" || has([1, 2, 3, 4], c.size)) &&
             (typeof c.entity === "undefined" || validEntity(c.entity)) &&
-            (typeof c.mode === "undefined" || (has(HVAC_MODES, c.mode) && has(["button", "switch"], c.type) && climateEntity(c.entity))) &&
+            (typeof c.mode === "undefined" ||
+              (has(HVAC_MODES, c.mode) && has(["button", "switch"], c.type) && climateEntity(c.entity))) &&
             (c.type === "button"
               ? !c.key || (typeof c.key === "string" && c.key.length <= 80)
               : c.type === "switch"
-              ? typeof c.value === "boolean"
-              : finite(c.min) &&
-                finite(c.max) &&
-                finite(c.step) &&
-                finite(c.value) &&
-                c.min < c.max &&
-                c.step > 0 &&
-                c.step <= c.max - c.min &&
-                c.min >= -1e6 &&
-                c.max <= 1e6 &&
-                c.value >= c.min &&
-                c.value <= c.max)
+                ? typeof c.value === "boolean"
+                : finite(c.min) &&
+                  finite(c.max) &&
+                  finite(c.step) &&
+                  finite(c.value) &&
+                  c.min < c.max &&
+                  c.step > 0 &&
+                  c.step <= c.max - c.min &&
+                  c.min >= -1e6 &&
+                  c.max <= 1e6 &&
+                  c.value >= c.min &&
+                  c.value <= c.max)
           );
         }
         try {
@@ -2026,8 +2032,7 @@
             edit.type = "button";
             edit.className = "edit";
             // A pencil lying from bottom left (the tip) to top right: font glyphs vary.
-            edit.innerHTML =
-              '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L15 5l4 4L9 19zM13 7l4 4" /></svg>';
+            edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L15 5l4 4L9 19zM13 7l4 4" /></svg>';
             edit.setAttribute("aria-label", "Edit " + control.label);
             edit.onclick = function () {
               openDialog(control, edit);
@@ -2132,7 +2137,7 @@
                   function () {
                     touching = true;
                   },
-                  false
+                  false,
                 );
                 function release() {
                   touching = false;
@@ -2550,8 +2555,7 @@
         // Mode is for a switch or button on a climate.* entity (an air conditioner).
         function climateChosen() {
           return (
-            has(["button", "switch"], $("control-type").value) &&
-            climateEntity($("control-entity").value.trim().toLowerCase())
+            has(["button", "switch"], $("control-type").value) && climateEntity($("control-entity").value.trim().toLowerCase())
           );
         }
         function showMode() {

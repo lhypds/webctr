@@ -1,6 +1,6 @@
 # webctr
 
-A small, no-build controller. The entire static frontend is [webctr.html](webctr.html): no dependencies, fonts, assets, or CDN requests. A dependency-free Node.js backend receives inputs.
+A small, no-build controller. The entire static frontend is [public/webctr.html](public/webctr.html): no dependencies, fonts, assets, or CDN requests. A dependency-free Node.js backend receives inputs.
 
 ## Quick start
 
