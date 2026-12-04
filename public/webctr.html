@@ -22,9 +22,28 @@
       [hidden] {
         display: none !important;
       }
+      /* The page itself never scrolls (iOS Safari bounces the page root no
+         matter what); #home is the scroller instead. */
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      #home {
+        height: 100%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 18px 16px;
+      }
+      #home,
+      dialog,
+      .dialog-overlay,
+      #typed-preview {
+        overscroll-behavior: none;
+      }
       body {
         margin: 0;
-        padding: 18px 16px;
+        padding: 0;
         background: var(--bg);
         color: var(--ink);
         font:
@@ -1637,6 +1656,46 @@
         } catch (error) {
           activeOptions = false;
         }
+
+        // No rubber-band bounce: a vertical touch scroll that would pull past
+        // the top or bottom of its scroller (or the page) is cancelled.
+        // overscroll-behavior in the CSS covers newer browsers; this covers
+        // older iOS Safari, which ignores it.
+        (function () {
+          var startX = 0,
+            startY = 0;
+          function scroller(node) {
+            for (; node && node.nodeType === 1; node = node.parentNode) {
+              if (node === document.body || node === document.documentElement) break;
+              var overflow = window.getComputedStyle(node).overflowY;
+              if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
+            }
+            return document.scrollingElement || document.documentElement;
+          }
+          document.addEventListener(
+            "touchstart",
+            function (event) {
+              if (event.touches.length !== 1) return;
+              startX = event.touches[0].clientX;
+              startY = event.touches[0].clientY;
+            },
+            activeOptions,
+          );
+          document.addEventListener(
+            "touchmove",
+            function (event) {
+              if (event.touches.length !== 1 || !event.cancelable) return;
+              var dx = event.touches[0].clientX - startX,
+                dy = event.touches[0].clientY - startY;
+              if (Math.abs(dx) > Math.abs(dy)) return;
+              var el = scroller(event.target),
+                top = el.scrollTop,
+                max = el.scrollHeight - el.clientHeight;
+              if (max <= 0 || (dy > 0 && top <= 0) || (dy < 0 && top >= max - 1)) event.preventDefault();
+            },
+            activeOptions,
+          );
+        })();
         var pointerEvents = !!window.PointerEvent,
           ignoreMouseUntil = 0;
         // Shared pointer adapter for the pad AND knobs; no synthesized mouse duplicates.

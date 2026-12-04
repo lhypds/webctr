@@ -5,11 +5,11 @@ import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detect
 test('detects INPUT_URL from pb-/ph- without contacting the destination', () => {
   assert.deepEqual(detectInputTarget(''), { mode: 'events', url: '' });
   const pob = 'http://127.0.0.1:8033/pb-example';
-  const pico = 'http://ph-example.local/';
+  const pico = 'http://192.168.0.10/ph-example';
   assert.deepEqual(detectInputTarget(pob), { mode: 'pob', url: pob });
   assert.deepEqual(detectInputTarget(pico), { mode: 'pico-hid', url: pico });
   assert.equal(detectInputTarget('http://PB-example.local/').mode, 'pob');
-  assert.equal(detectInputTarget('http://192.168.0.10/ph-example').mode, 'pico-hid');
+  assert.equal(detectInputTarget('http://ph-example.local/').mode, 'pico-hid');
   assert.throws(() => detectInputTarget('http://localhost/'), /exactly one/);
   assert.throws(() => detectInputTarget('http://ph-example.local/pb-example'), /exactly one/);
   assert.throws(() => detectInputTarget('http://localhost/?target=pb-example'), /exactly one/);

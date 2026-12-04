@@ -25,9 +25,9 @@ Set `INPUT_URL=http://127.0.0.1:8033/pb-xxxx` in your local `.env`, substituting
 
 ## Optional pico-hid USB control
 
-Connect the pico-hid board's USB to the computer you want to control and put the board on a network reachable by this Node backend. Set `INPUT_URL=http://ph-xxxx.local/` in your local `.env`, replacing the hostname with your board's actual `ph-` hostname. Restart and reload; the initial status shows `connected · pico-hid`. No Pob app is needed, and the controlled computer can differ from the Node host. A bare IP URL has no `ph-` marker; use the board's hostname or the legacy explicit settings below.
+Connect the pico-hid board's USB to the computer you want to control and put the board on a network reachable by this Node backend. Set `INPUT_URL=http://192.168.x.x/ph-xxxx` in your local `.env`, substituting the board's IP address and its `ph-` id. Restart and reload; the initial status shows `connected · pico-hid`. No Pob app is needed, and the controlled computer can differ from the Node host.
 
-- Only one target receives events, never both. Legacy `POB_URL`, `PICO_HID_URL`, and `INPUT_BACKEND` remain supported when `INPUT_URL` is absent. This also supports a pico-hid IP address without a naming marker. If both legacy URLs are configured, select `INPUT_BACKEND=pob` or `pico-hid` explicitly.
+- Only one target receives events, never both. Legacy `POB_URL`, `PICO_HID_URL`, and `INPUT_BACKEND` remain supported when `INPUT_URL` is absent. If both legacy URLs are configured, select `INPUT_BACKEND=pob` or `pico-hid` explicitly.
 - Keyboard, text, shortcut buttons, relative pointer motion, clicks and vertical scroll use the same plain-text protocol as Pob. Small scroll movements accumulate into whole wheel steps; pico-hid does not support horizontal scrolling.
 - The board's US keyboard layout supports ASCII text, not arbitrary Unicode/IME text. Unsupported text is rejected before sending it to the board. The target computer's keyboard layout affects the resulting characters.
 - Pico-hid returns `OK` even for some unsupported commands. A successful response means HTTP delivery, not proof the target computer accepted an input. The status identifies the configured backend, not a continuous board-health check.
