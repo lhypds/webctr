@@ -14,7 +14,7 @@ Requires Node.js 22+. Run `npm start` and open <http://127.0.0.1:3000>. No insta
 Run `./install.sh` to put a `webctr` command on your PATH. It is a symlink to this checkout, in `/usr/local/bin` if writable, otherwise `~/.local/bin`; set `BIN_DIR` to choose another directory. `./uninstall.sh` removes only that symlink.
 
 - `webctr start`, `webctr stop` and `webctr restart` run the scripts above.
-- `webctr set input_url=http://127.0.0.1:8033/pb-xxxx` saves a setting in `.env`. The key is case-insensitive, and `INPUT_URL`, `HOST`, `PORT`, `HA_URL` and `HA_TOKEN` are accepted (see [Home Assistant](home-assistant.md)). The URL is checked the same way the server checks it, and `webctr set INPUT_URL=` switches back to logging only. Run `webctr restart` afterwards to apply the change.
+- `webctr set input_url=http://127.0.0.1:8033/pb-xxxx` saves a setting in `.env`. The key is case-insensitive, and `INPUT_URL`, `HOST`, `PORT`, `HA_URL` and `HA_TOKEN` are accepted (see [Home Assistant](home-assistant.md)). The URL is checked the same way the server checks it, and `webctr set INPUT_URL=` switches back to logging only. For several devices, separate the URLs with semicolons and quote the argument so the shell keeps it whole: `webctr set 'input_url=http://127.0.0.1:8033/pb-xxxx;http://192.168.1.5/ph-xxxx'`. Run `webctr restart` afterwards to apply the change.
 
 These scripts work from any working directory. PM2 manages the process, automatic crash restarts, and logs; no app-managed PID files are used. View output with `pm2 logs webctr` and status with `pm2 status webctr`. Configuration is in [ecosystem.config.cjs](../ecosystem.config.cjs).
 

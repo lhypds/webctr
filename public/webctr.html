@@ -85,7 +85,7 @@
       header {
         display: flex;
         align-items: baseline;
-        justify-content: space-between;
+        justify-content: flex-start;
         gap: 16px;
         margin-bottom: 20px;
       }
@@ -110,6 +110,11 @@
       }
       .status.ok {
         color: var(--ink);
+      }
+      /* The device name opens the list of input devices. */
+      .status.pick {
+        text-decoration: underline;
+        cursor: pointer;
       }
       .status.ok:after {
         content: "";
@@ -888,7 +893,8 @@
         align-items: flex-start;
         justify-content: center;
       }
-      #add-dialog {
+      #add-dialog,
+      #device-dialog {
         width: 100%;
         max-width: 420px;
         margin: auto;
@@ -900,6 +906,18 @@
       }
       #add-form {
         display: block;
+      }
+      #device-list button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      #device-list button + button {
+        margin-top: 12px;
+      }
+      #device-dialog .actions {
+        margin-top: 18px;
       }
       #add-form > * + * {
         margin-top: 18px;
@@ -968,7 +986,7 @@
     <main id="home">
       <header>
         <h1>webctr</h1>
-        <span id="status" class="status" role="status" aria-live="polite">connecting</span>
+        <span id="status" class="status" role="status" aria-live="polite" tabindex="0">connecting</span>
       </header>
       <nav class="launchers" aria-label="Controller modes">
         <button class="launch" id="open-keyboard" type="button" hidden>
@@ -1030,6 +1048,14 @@
         <img id="screen" alt="Current screen" hidden />
       </div>
     </section>
+
+    <div id="device-overlay" class="dialog-overlay" hidden>
+      <section id="device-dialog" role="dialog" aria-modal="true" aria-labelledby="device-title">
+        <h2 id="device-title">Input device</h2>
+        <div id="device-list"></div>
+        <div class="actions"><button id="cancel-device" type="button">Cancel</button></div>
+      </section>
+    </div>
 
     <div id="add-overlay" class="dialog-overlay" hidden>
       <section id="add-dialog" role="dialog" aria-modal="true" aria-labelledby="add-title">
@@ -1168,6 +1194,7 @@
         // ES5 throughout: this controller also runs in iOS 9 Safari, without polyfills.
         var API = "/api/events";
         var STORAGE = "webctr.controls.v1";
+        var DEVICE = "webctr.device";
         function $(id) {
           return document.getElementById(id);
         }
@@ -1194,6 +1221,19 @@
         var deviceId = "",
           reachable = true,
           toastTimer;
+        // The input devices the server offers, and the one this browser picked
+        // ("" is the server's first). Every request names it.
+        var devices = [],
+          selected = "";
+        try {
+          selected = localStorage.getItem(DEVICE) || "";
+        } catch (error) {
+          /* Storage unavailable: the choice lasts until reload. */
+        }
+        function withDevice(url) {
+          if (!selected) return url;
+          return url + (url.indexOf("?") === -1 ? "?" : "&") + "device=" + encodeURIComponent(selected);
+        }
         // A short message at the bottom, the same as liveboard's toast.
         function showToast(text) {
           var toast = $("toast");
@@ -1208,6 +1248,7 @@
           status.textContent = text;
           toggleClass(status, "error", !!error);
           toggleClass(status, "ok", false);
+          toggleClass(status, "pick", devices.length > 0);
           status.title = error ? "Input was not delivered. Check the backend; inputs are not retried." : "";
         }
 
@@ -1284,7 +1325,7 @@
         function flush() {
           if (sending || !queue.length) return;
           sending = true;
-          request("POST", API, queue.shift(), 6000, function (ok) {
+          request("POST", withDevice(API), queue.shift(), 6000, function (ok) {
             sending = false;
             failed = !ok;
             if (ok) {
@@ -1298,8 +1339,10 @@
           });
         }
         function checkConnection() {
-          request("GET", "/api/status", null, 3000, function (ok, text) {
+          var asked = selected;
+          request("GET", withDevice("/api/status"), null, 3000, function (ok, text) {
             var data;
+            if (asked !== selected) return; // Another device was picked meanwhile.
             try {
               data = ok ? JSON.parse(text) : null;
             } catch (error) {
@@ -1316,8 +1359,10 @@
               if (!sending && !failed) setStatus("backend offline", true);
             } else {
               deviceId = data.id || data.mode || "";
+              devices = data.devices && data.devices.length ? data.devices : deviceId ? [deviceId] : [];
               reachable = data.reachable !== false;
               if (!failed) setConnected();
+              else toggleClass(status, "pick", devices.length > 0);
             }
           });
         }
@@ -1328,6 +1373,73 @@
         setInterval(function () {
           if (!document.hidden && !sending) checkConnection();
         }, 10000);
+
+        // The underlined device name opens the list of input devices; picking
+        // one sends this browser's input there from then on.
+        var deviceOverlay = $("device-overlay"),
+          deviceOpen = false;
+        function closeDevices() {
+          deviceOpen = false;
+          deviceOverlay.hidden = true;
+          $("home").removeAttribute("aria-hidden");
+          status.focus();
+        }
+        function chooseDevice(id) {
+          closeDevices();
+          if (id === deviceId) return;
+          selected = id;
+          try {
+            localStorage.setItem(DEVICE, id);
+          } catch (error) {
+            /* Storage unavailable: the choice lasts until reload. */
+          }
+          queue = []; // Nothing meant for the old device reaches the new one.
+          failed = false;
+          deviceId = id;
+          reachable = true;
+          setConnected();
+          checkConnection();
+        }
+        function openDevices() {
+          var list = $("device-list");
+          if (!devices.length) return;
+          while (list.firstChild) list.removeChild(list.firstChild);
+          each(devices, function (id) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.textContent = id;
+            if (id === deviceId) {
+              button.className = "primary";
+              button.setAttribute("aria-current", "true");
+            }
+            button.onclick = function () {
+              chooseDevice(id);
+            };
+            list.appendChild(button);
+          });
+          deviceOpen = true;
+          deviceOverlay.hidden = false;
+          $("home").setAttribute("aria-hidden", "true");
+          (list.querySelector(".primary") || list.firstChild).focus();
+        }
+        status.onclick = openDevices;
+        status.onkeydown = function (event) {
+          var key = keyName(event);
+          if (key === "Enter" || key === " ") {
+            event.preventDefault();
+            openDevices();
+          }
+        };
+        $("cancel-device").onclick = closeDevices;
+        deviceOverlay.addEventListener("click", function (event) {
+          if (event.target === deviceOverlay) closeDevices();
+        });
+        document.addEventListener("keydown", function (event) {
+          if (deviceOpen && keyName(event) === "Escape") {
+            event.preventDefault();
+            closeDevices();
+          }
+        });
 
         // Old Safari uses keyCode and legacy names for several navigation keys.
         function keyName(event) {
@@ -1406,7 +1518,7 @@
             var box = $("screen-box"),
               width = Math.round(box.clientWidth * (window.devicePixelRatio || 1));
             frameAt = Date.now();
-            screen.src = "/api/view?w=" + Math.max(320, Math.min(width, 2560)) + "&t=" + frameAt;
+            screen.src = withDevice("/api/view?w=" + Math.max(320, Math.min(width, 2560)) + "&t=" + frameAt);
           }, delay);
         }
         screen.onload = function () {

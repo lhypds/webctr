@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget, targetId, homeCall, homeTarget } from './server.mjs';
+import http from 'node:http';
+import { createServer, validEvent, pobCommand, eventHandler, inputTarget, detectInputTarget, detectInputTargets, targetId, homeCall, homeTarget } from './server.mjs';
 
 test('detects INPUT_URL from pb-/ph- without contacting the destination', () => {
   assert.deepEqual(detectInputTarget(''), { mode: 'events', url: '' });
@@ -186,7 +187,7 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', reachable: true, view: true, home: false });
+  assert.deepEqual(await (await fetch(base + '/api/status')).json(), { ok: true, mode: 'pob', id: 'pb-a703', reachable: true, view: true, home: false, devices: ['pb-a703'] });
   asked.length = 0; // The status check's own tiny probe frame.
   const frame = await fetch(base + '/api/view?w=800&t=1');
   assert.equal(frame.status, 200);
@@ -199,7 +200,7 @@ test('view proxies Pob\'s current frame as a sized JPEG, only for the Pob backen
   await new Promise(resolve => plain.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => plain.close(resolve)));
   const other = `http://127.0.0.1:${plain.address().port}`;
-  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', reachable: true, view: false, home: false });
+  assert.deepEqual(await (await fetch(other + '/api/status')).json(), { ok: true, mode: 'events', id: 'events', reachable: true, view: false, home: false, devices: ['events'] });
   const gone = createServer({ target: { mode: 'pob', url: 'http://127.0.0.1:9/pb-gone' }, onEvent: () => { } });
   await new Promise(resolve => gone.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => gone.close(resolve)));
@@ -288,4 +289,38 @@ test('climate controls with a mode set it instead of plain turn_on', () => {
   assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, entity: 'light.desk', mode: 'heat' }), false);
   assert.equal(validEvent({ type: 'knob', id: 'a', label: 'A', value: 20, entity: 'climate.ac', mode: 'heat' }), false);
   assert.equal(validEvent({ type: 'switch', id: 'a', label: 'A', value: true, mode: 'heat' }), false);
+});
+
+test('lists several input devices and sends each request to the one it names', async (t) => {
+  assert.deepEqual(detectInputTargets(''), [{ mode: 'events', url: '' }]);
+  assert.deepEqual(detectInputTargets(' http://127.0.0.1:8033/pb-one ; http://10.0.0.2/ph-two;;http://10.0.0.3/pb-one; ').map((d) => [d.id, d.mode]),
+    [['pb-one', 'pob'], ['ph-two', 'pico-hid'], ['pb-one-2', 'pob']]);
+  assert.throws(() => detectInputTargets('http://127.0.0.1:8033/pb-one;http://localhost/'), /exactly one/);
+
+  const got = [];
+  const device = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    got.push(`${req.method} ${req.url} ${body}`);
+    res.end('OK');
+  });
+  await new Promise(resolve => device.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => device.close(resolve)));
+  const at = `http://127.0.0.1:${device.address().port}`;
+  const server = createServer({ targets: detectInputTargets(`${at}/pb-one;${at}/ph-two`) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const status = async (query) => (await fetch(base + '/api/status' + query)).json();
+  assert.deepEqual(await status(''), { ok: true, mode: 'pob', id: 'pb-one', reachable: true, view: true, home: false, devices: ['pb-one', 'ph-two'] });
+  assert.deepEqual(await status('?device=ph-two'), { ok: true, mode: 'pico-hid', id: 'ph-two', reachable: true, view: false, home: false, devices: ['pb-one', 'ph-two'] });
+  assert.equal((await status('?device=gone')).id, 'pb-one');
+  got.length = 0;
+  const post = (query) => fetch(base + '/api/events' + query, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'key', key: 'Enter' }),
+  });
+  assert.equal((await post('?device=ph-two')).status, 200);
+  assert.equal((await post('')).status, 200);
+  assert.deepEqual(got, ['POST /ph-two keycode=ENTER', 'POST /pb-one keycode=ENTER']);
+  assert.equal((await fetch(base + '/api/view?device=ph-two')).status, 404);
 });

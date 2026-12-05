@@ -89,6 +89,22 @@ export function detectInputTarget(inputUrl) {
   return { mode: pob ? 'pob' : 'pico-hid', url: url.href };
 }
 
+// INPUT_URL may list several devices separated by semicolons; the first is the
+// default. Each gets an id for the page to pick it by; repeated ids are numbered.
+export function detectInputTargets(inputUrls) {
+  const urls = (inputUrls || '').split(';').map((url) => url.trim()).filter(Boolean);
+  if (!urls.length) return [detectInputTarget('')];
+  const used = new Set();
+  return urls.map((url) => {
+    const target = detectInputTarget(url);
+    const base = targetId(target);
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return { ...target, id };
+  });
+}
+
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const ON_OFF = ['light', 'switch', 'fan', 'climate', 'input_boolean', 'media_player', 'humidifier', 'siren', 'automation', 'water_heater', 'vacuum'];
 
@@ -270,7 +286,10 @@ const staticAssets = {
   '/assets/manifest.webmanifest': ['public/assets/manifest.webmanifest', 'application/manifest+json'],
 };
 
-export function createServer({ target = inputTarget(), home = null, onEvent = eventHandler({ target, home }) } = {}) {
+// `targets` lists the input devices; each request names one with ?device=<id>,
+// and gets the first when it names none or one that is not configured.
+export function createServer({ target, targets = [target || inputTarget()], home = null, onEvent } = {}) {
+  const devices = targets.map((t) => ({ target: t, id: t.id || targetId(t), onEvent: onEvent || eventHandler({ target: t, home }) }));
   return http.createServer(async (req, res) => {
     const reply = (code, body, type = 'application/json; charset=utf-8') => {
       res.writeHead(code, {
@@ -282,22 +301,25 @@ export function createServer({ target = inputTarget(), home = null, onEvent = ev
       res.end(typeof body === 'string' ? body : Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     const path = req.url?.split('?')[0];
+    const asked = new URLSearchParams(req.url?.split('?')[1] || '').get('device');
+    const device = devices.find((d) => d.id === asked) || devices[0];
+    const { target } = device;
     try {
       if (req.method === 'GET' && (path === '/' || path === '/webctr.html')) {
         return reply(200, await readFile(html, 'utf8'), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && path === '/api/status') {
-        return reply(200, { ok: true, mode: target.mode, id: targetId(target), reachable: await reachable(target), view: target.mode === 'pob', home: !!home });
+        return reply(200, { ok: true, mode: target.mode, id: device.id, reachable: await reachable(target), view: target.mode === 'pob', home: !!home, devices: devices.map((d) => d.id) });
       }
       if (req.method === 'GET' && path === '/api/view') {
         // Pob answers a GET on its instance address with the current frame.
         if (target.mode !== 'pob') return reply(404, { error: 'View needs the Pob backend' });
-        const asked = Number(new URL(req.url, 'http://x').searchParams.get('w'));
+        const width = Number(new URL(req.url, 'http://x').searchParams.get('w'));
         const url = new URL(target.url);
         url.search = '';
         url.searchParams.set('format', 'jpeg');
         url.searchParams.set('q', '60');
-        if (Number.isFinite(asked) && asked > 0) url.searchParams.set('w', String(Math.min(Math.round(asked), 2560)));
+        if (Number.isFinite(width) && width > 0) url.searchParams.set('w', String(Math.min(Math.round(width), 2560)));
         const upstream = await fetch(url, { signal: AbortSignal.timeout(5000) });
         if (!upstream.ok) return reply(502, { error: `pob returned ${upstream.status}` });
         const frame = Buffer.from(await upstream.arrayBuffer());
@@ -341,7 +363,7 @@ export function createServer({ target = inputTarget(), home = null, onEvent = ev
       try { event = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
       catch { return reply(400, { error: 'Invalid JSON' }); }
       if (!validEvent(event)) return reply(400, { error: 'Invalid event' });
-      await onEvent(event);
+      await device.onEvent(event);
       reply(200, { ok: true });
     } catch (error) {
       console.error(error.message);
@@ -357,13 +379,13 @@ if (entryPoint && import.meta.url === pathToFileURL(entryPoint).href) {
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 3000);
   // INPUT_URL is preferred; legacy explicit backend settings remain supported.
-  const target = process.env.INPUT_URL !== undefined
-    ? detectInputTarget(process.env.INPUT_URL)
-    : inputTarget();
+  const targets = process.env.INPUT_URL !== undefined
+    ? detectInputTargets(process.env.INPUT_URL)
+    : [inputTarget()];
   const home = homeTarget();
-  createServer({ target, home }).listen(port, host, () => {
+  createServer({ targets, home }).listen(port, host, () => {
     console.log(`webctr: http://${host}:${port}`);
-    console.log(target.url ? `Forwarding keyboard/mouse to ${target.mode}.` : 'Event mode: inputs are printed here. Configure POB_URL or PICO_HID_URL for input forwarding.');
+    console.log(targets[0].url ? `Forwarding keyboard/mouse to ${targets.map((t) => t.id || targetId(t)).join(', ')}.` : 'Event mode: inputs are printed here. Set INPUT_URL for input forwarding.');
     if (home) console.log(`Controls with an entity call Home Assistant at ${home.url}.`);
     if (process.send) process.send('ready');
   });

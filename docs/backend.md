@@ -35,6 +35,12 @@ Connect the pico-hid board's USB to the computer you want to control and put the
 
 Pico-hid has no HTTP authentication. Keep the board and controller on a trusted network; do not expose either on the public internet. To switch targets, change `INPUT_URL` and restart.
 
+## Several input devices
+
+List the devices in `INPUT_URL`, separated by semicolons: `INPUT_URL=http://127.0.0.1:8033/pb-xxxx;http://192.168.x.x/ph-xxxx`. Each URL follows the rules above, and the first is the default. The page shows the current device's name underlined at the top left; tap it and pick another from the list. The choice is kept per browser (local storage), so two phones can control two devices at once, and it falls back to the first device if the chosen one is no longer configured.
+
+The page names its device on each request with `?device=<id>` (`/api/events`, `/api/status`, `/api/view`); `/api/status` lists the ids in `devices`. An id is the `pb-…`/`ph-…` part of the URL; a repeated id gets `-2`, `-3`, and so on.
+
 ## Static hosting
 
 The HTML can be copied unchanged into another web server. Route `/api/events` and `/api/status` on the same origin to the Node backend (or implement the documented API yourself). Opening the HTML directly or serving it without an API displays the UI but cannot deliver input. No bundling is required.

@@ -43,8 +43,8 @@ set_value() {
   case "$key" in
     INPUT_URL)
       WEBCTR_VALUE="$value" node --input-type=module -e "
-        import { detectInputTarget } from '$ROOT/server.mjs';
-        try { detectInputTarget(process.env.WEBCTR_VALUE); }
+        import { detectInputTargets } from '$ROOT/server.mjs';
+        try { detectInputTargets(process.env.WEBCTR_VALUE); }
         catch (error) { console.error('Invalid INPUT_URL: ' + error.message); process.exit(1); }" ;;
     PORT)
       [[ "$value" =~ ^[0-9]+$ ]] && (( value >= 1 && value <= 65535 )) \
